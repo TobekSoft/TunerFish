@@ -1,3 +1,4 @@
+using TunerFish.Resources;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Net;
@@ -42,10 +43,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Range of the album art size slider. The top is CoverSize, so covers are never enlarged.</summary>
     public const double MinAlbumArtSize = 100, MaxAlbumArtSize = CoverSize;
 
-    private static readonly string PlaybackUnavailable = "Playback unavailable: libmpv not found. " + (
-        OperatingSystem.IsWindows() ? "It belongs next to the app, as libmpv-2.dll." :
-        OperatingSystem.IsMacOS() ? "With Homebrew: brew install mpv" :
-        "On Mint/Ubuntu: sudo apt install libmpv2");
+    private static Words.Message PlaybackUnavailable => Words.Say(
+        OperatingSystem.IsWindows() ? nameof(Strings.Player_Error_NoMpvWindows) :
+        OperatingSystem.IsMacOS() ? nameof(Strings.Player_Error_NoMpvMac) : nameof(Strings.Player_Error_NoMpvLinux));
 
     public AppSettings Settings { get; }
 
@@ -59,8 +59,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <param name="log">Writes to the app's log; every message has been through <see cref="AppLog.Clean"/>.</param>
     public MainViewModel(SettingsStore store, Func<string, int, object?> decodeImage,
                          bool silentAudio = false, string? coverCacheDir = null, HttpClient? http = null,
-                         string appName = "TunerFish", string? databasePath = null, Action<LogArea, string>? log = null)
+                         string appName = "TunerFish", string? databasePath = null, Action<LogArea, string>? log = null,
+                         Func<Task<NetworkSearch?>>? findServers = null, string appVersion = "0")
     {
+        _findServers = findServers;
         AppName = appName;
         _windowTitle = appName;
         _store = store;
@@ -70,11 +72,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         JumpGroups = SortOrder.Groups.Select(g => new JumpGroupVm(g, JumpTo)).ToList();
 
         // Problems found while starting up. All of them are shown; one mustn't hide another.
-        var warnings = new List<string>();
-        if (store.LoadWarning is { } settingsWarning) warnings.Add(settingsWarning);
+        var warnings = new List<Words.Message>();
+        if (store.LoadFailure is { } f) warnings.Add(Words.Say(nameof(Strings.Startup_Warning_SettingsUnreadable), f.Reason, f.BackupPath));
         var crashed = Settings.CrashToShare;
-        if (crashed) warnings.Add($"{appName} closed unexpectedly last time. Menu → Open log folder shows what happened.");
-        _jellyfin = new JellyfinClient(Settings.DeviceId, http, appName) { OnConnect = m => Log(LogArea.Server, m) };
+        // Not among the warnings: the splash offers to report it (see CrashedLastTime).
+        CrashedLastTime = crashed;
+        if (crashed) Log(LogArea.App, Words.Say(nameof(Strings.Crash_Notice_Text), appName).Logged);
+        _offerCrashReports = Settings.OfferCrashReports;
+        _jellyfin = new JellyfinClient(Settings.DeviceId, http, appName, clientVersion: appVersion) { OnConnect = m => Log(LogArea.Server, m) };
         _covers = new CoverCache(_jellyfin, coverCacheDir);
         _reports = new PlayReporter(_jellyfin, log: m => Log(LogArea.Plays, m));
 
@@ -104,6 +109,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _player = null;
             warnings.Add(PlaybackUnavailable);
+            Log(LogArea.Playback, ex.Message); // the loader's reason: missing, wrong architecture, a missing dependency
         }
         try
         {
@@ -111,10 +117,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            warnings.Add($"The queue won't be kept for next time: {ex.Message}");
+            warnings.Add(Words.Say(nameof(Strings.Startup_Warning_NoQueueStore), ex.Message));
         }
-        _status = string.Join(" · ", warnings);
-        foreach (var w in warnings) Log(LogArea.App, w);
+        _status = string.Join(" · ", warnings.Select(w => w.Shown));
+        foreach (var w in warnings) Log(LogArea.App, w.Logged);
         if (crashed)
         {
             Settings.CrashToShare = false; // said once
@@ -130,7 +136,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PlaySelectedAlbumCommand = new AsyncCommand(() => SelectedAlbum is { } a ? PlayAlbumAsync(a) : Task.CompletedTask);
         QueueSelectedAlbumCommand = new AsyncCommand(() => SelectedAlbum is { } a ? AddAlbumToQueueAsync(a) : Task.CompletedTask);
         ClearQueueCommand = new RelayCommand(ClearQueue);
-        AddServerAddressCommand = new RelayCommand(AddServerAddress);
+        AddServerAddressCommand = new AsyncCommand(AddServerAddressAsync);
         ShowViewAlbumsCommand = new RelayCommand(ShowViewAlbums);
         ToggleShowAllAlbumsCommand = new RelayCommand(() => ShowAllAlbums = !ShowAllAlbums);
         Queue.CollectionChanged += OnQueueChanged;
@@ -163,7 +169,93 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 
     private string _serverUrl;
-    public string ServerUrl { get => _serverUrl; set => SetProperty(ref _serverUrl, value); }
+    /// <summary>The address field. Typing in it always wins over a server found on the network.</summary>
+    public string ServerUrl
+    {
+        get => _serverUrl;
+        set
+        {
+            if (value != _serverUrl) _serverTyped = true;
+            SetServerUrl(value);
+        }
+    }
+
+    private void SetServerUrl(string value)
+    {
+        if (SetProperty(ref _serverUrl, value)) OnServerHintChanged();
+    }
+
+    // ------------------------------------------------------------------ finding the server at sign-in
+    private readonly Func<Task<NetworkSearch?>>? _findServers;
+    private bool _serverTyped, _lookedForServers;
+    private IReadOnlyList<FoundServer> _found = [];
+
+    private bool _lookingForServers;
+    /// <summary>True while the home network is searched for a Jellyfin server.</summary>
+    public bool LookingForServers
+    {
+        get => _lookingForServers;
+        private set { if (SetProperty(ref _lookingForServers, value)) OnServerHintChanged(); }
+    }
+
+    /// <summary>The servers found, to choose from under the address field while it's empty.</summary>
+    public IReadOnlyList<FoundServerVm> ServerChoices =>
+        _serverUrl.Trim().Length == 0 && _found.Count > 0 ? _found.Select(f => new FoundServerVm(f, ChooseFoundServer)).ToList() : [];
+
+    public bool HasServerChoices => ServerChoices.Count > 0;
+
+    /// <summary>
+    /// The line under the address field: where a found address came from, "Found on this network:"
+    /// before the choices, "Looking…" while searching, or how to write an address.
+    /// </summary>
+    public string ServerHint
+    {
+        get
+        {
+            var typed = JellyfinClient.NormaliseServerUrl(_serverUrl);
+            var match = typed.Length == 0 ? null : _found.FirstOrDefault(f => string.Equals(f.Address, typed, StringComparison.OrdinalIgnoreCase));
+            if (match != null) return string.Format(Strings.SignIn_Hint_Found, match.Name);
+            if (typed.Length == 0 && _found.Count > 0) return Strings.SignIn_Hint_FoundSeveral;
+            if (typed.Length == 0 && LookingForServers) return Strings.SignIn_Hint_Looking;
+            return Strings.SignIn_Hint_Server;
+        }
+    }
+
+    private void OnServerHintChanged()
+    {
+        OnPropertyChanged(nameof(ServerHint));
+        OnPropertyChanged(nameof(ServerChoices));
+        OnPropertyChanged(nameof(HasServerChoices));
+    }
+
+    private void ChooseFoundServer(FoundServer server)
+    {
+        _serverTyped = true;
+        SetServerUrl(server.Address);
+    }
+
+    /// <summary>
+    /// Searches the home network for a Jellyfin server, once, and only on the sign-in screen with no
+    /// address yet. One server found fills in the address, unless something was typed meanwhile;
+    /// several are offered to choose from.
+    /// </summary>
+    public async Task FindServersAsync()
+    {
+        if (_findServers is null || _lookedForServers || IsLoggedIn || _serverUrl.Trim().Length > 0) return;
+        _lookedForServers = true;
+        LookingForServers = true;
+        NetworkSearch? search;
+        try { search = await _findServers(); }
+        finally { LookingForServers = false; }
+        if (search is null) return; // not on a network
+        var found = search.Found;
+        Log(LogArea.Server, found.Count == 0
+            ? $"No server found on this network ({search.Network})"
+            : $"Found on this network by {Discovery.LogText(found[0].By)}: " + string.Join(", ", found.Select(f => $"{f.Name} at {f.Address}")));
+        _found = found;
+        if (found.Count == 1 && !_serverTyped && _serverUrl.Trim().Length == 0) SetServerUrl(found[0].Address);
+        else OnServerHintChanged();
+    }
 
     private string _userName;
     public string UserName { get => _userName; set => SetProperty(ref _userName, value); }
@@ -180,7 +272,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var addresses = SavedAddresses;
         if (addresses.Count == 0 || string.IsNullOrEmpty(Settings.AccessToken) || string.IsNullOrEmpty(Settings.UserId))
+        {
+            await FindServersAsync(); // the sign-in screen shows
             return;
+        }
 
         _jellyfin.Configure(addresses, Settings.AccessToken, Settings.UserId, Settings.ServerId);
         RefreshServerAddresses();
@@ -195,12 +290,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
             IsLoggedIn = false;
-            Fail(LogArea.Server, "Your session has expired. Please sign in again.");
+            Fail(LogArea.Server, Words.Say(nameof(Strings.Server_Error_Expired)));
         }
         catch (Exception ex)
         {
             RestoreQueue(); // shown anyway; it plays once the server answers
-            Fail(LogArea.Server, $"Couldn't reach {string.Join(" or ", addresses)}: {ex.Message}");
+            Fail(LogArea.Server, Words.Say(nameof(Strings.Server_Error_Unreachable), string.Join(Strings.Server_Join_Or, addresses), ex.Message));
         }
     }
 
@@ -208,15 +303,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(ServerUrl) || string.IsNullOrWhiteSpace(UserName))
         {
-            Status = "Enter the server address and your user name.";
+            Status = Strings.SignIn_Status_Missing;
             return;
         }
 
         IsBusy = true;
-        Status = "Connecting…";
+        Status = Strings.SignIn_Status_Connecting;
         try
         {
-            var url = NormalizeUrl(ServerUrl);
+            var url = await AddressToUseAsync(ServerUrl);
             var previous = SavedAddresses;
             var auth = await _jellyfin.LoginAsync(url, UserName.Trim(), Password, CancellationToken.None);
             // Signing in again to the same server keeps its other addresses; a new server starts afresh.
@@ -242,11 +337,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
         {
-            Fail(LogArea.Server, "Wrong user name or password.");
+            Fail(LogArea.Server, Words.Say(nameof(Strings.SignIn_Error_Wrong)));
         }
         catch (Exception ex)
         {
-            Fail(LogArea.Server, $"Couldn't connect: {ex.Message}");
+            Fail(LogArea.Server, Words.Say(nameof(Strings.SignIn_Error_Failed), ex.Message));
         }
         finally
         {
@@ -309,13 +404,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _newServerAddress = "";
     public string NewServerAddress { get => _newServerAddress; set => SetProperty(ref _newServerAddress, value); }
 
-    /// <summary>Adds the typed address after the existing ones.</summary>
-    public void AddServerAddress()
+    /// <summary>Adds the typed address after the existing ones; with no port typed, on Jellyfin's usual one if that's where the server answers.</summary>
+    public async Task AddServerAddressAsync()
     {
-        var a = NormalizeUrl(NewServerAddress);
+        var typed = NewServerAddress;
         NewServerAddress = "";
+        var a = await AddressToUseAsync(typed);
         if (a.Length == 0 || _jellyfin.Addresses.Contains(a)) return;
         ApplyAddresses(_jellyfin.Addresses.Append(a));
+    }
+
+    /// <summary>
+    /// What to save for a typed address: as typed, or with Jellyfin's usual port if it was typed without one
+    /// and the server answers only there (JellyfinClient.AddressesToTry). Nothing to choose from: no probe.
+    /// </summary>
+    private async Task<string> AddressToUseAsync(string typed)
+    {
+        var tries = JellyfinClient.AddressesToTry(typed);
+        if (tries.Count < 2) return tries.FirstOrDefault() ?? "";
+        return await _jellyfin.FirstAnsweringAsync(tries) ?? tries[0];
     }
 
     public void RemoveServerAddress(string address)
@@ -378,13 +485,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try { await _jellyfin.ConnectAsync(); }
         catch { /* stays on the current address */ }
         finally { _reconnecting = false; }
-    }
-
-    public static string NormalizeUrl(string url)
-    {
-        url = url.Trim().TrimEnd('/');
-        if (!url.Contains("://", StringComparison.Ordinal)) url = "http://" + url;
-        return url;
     }
 
     // ------------------------------------------------------------------ artists
@@ -496,7 +596,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // The list stays as narrowed so far (artist names still filter).
-            Fail(LogArea.Server, $"Couldn't search: {ex.Message}");
+            Fail(LogArea.Server, Words.Say(nameof(Strings.Search_Error_Failed), ex.Message));
         }
         if (_searchCts == cts) IsSearching = false;
     }
@@ -554,7 +654,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             : View.Filter(_allArtists, _viewAlbums.Concat(_artistAlbums.Where(a => !viewIds.Contains(a.Id))), ShowHidden, Stranger);
         _shortlist = Search.Narrow(_viewList, ArtistFilter, _searchScope, _hits, ShowHidden || View == LibraryView.Hidden);
         Artists = _shortlist.Artists;
-        foreach (var a in Artists) a.Note = _shortlist.NoteOf(a.Id)?.ToString();
+        foreach (var a in Artists) a.Note = _shortlist.NoteOf(a.Id)?.Text();
         OnPropertyChanged(nameof(SelectedArtist)); // keep the highlight if it's still in the list
         OnPropertyChanged(nameof(ArtistPaneNote));
 
@@ -604,17 +704,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>What the bar calls the albums it shows: "Matching" when the filter box limits them, or the view ("Favourites").</summary>
-    private string AlbumsLabel => Filtering ? "Matching" : View.Label();
+    private string AlbumsLabel => Filtering ? Strings.Albums_Label_Matching : View.Name();
 
     /// <summary>"Favourites: 2 of 14 albums", or "All 14 albums" with Show all.</summary>
     public string AlbumsLimitText => ShowAllAlbums
-        ? $"All {_albumsInAll} albums"
-        : $"{AlbumsLabel}: {Albums.Count} of {_albumsInAll} album{(_albumsInAll == 1 ? "" : "s")}";
+        ? Words.Count(Strings.Albums_Count_All, _albumsInAll)
+        : Words.Count(Strings.Albums_Count_Some, _albumsInAll, ("view", AlbumsLabel), ("shown", Albums.Count));
 
-    public string ShowAllAlbumsLabel => ShowAllAlbums ? $"{AlbumsLabel} only" : "Show all";
+    public string ShowAllAlbumsLabel => ShowAllAlbums ? Words.Format(Strings.Albums_Button_Only, AlbumsLabel) : Strings.Albums_Button_ShowAll;
 
     /// <summary>The album pane's title: the artist, or the view when it's showing the view's albums.</summary>
-    public string AlbumsHeader => ShowingViewAlbums ? View.Label() : SelectedArtist?.Name ?? "";
+    public string AlbumsHeader => ShowingViewAlbums ? View.Name() : SelectedArtist?.Name ?? "";
 
     /// <summary>
     /// Shows the albums of the selected artist, or the visible ones of them (in a view by marks, the view's,
@@ -646,7 +746,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectedAlbum));
     }
 
-    public string AlbumCountText => Albums.Count switch { 0 => "", 1 => "1 album", var n => $"{n} albums" };
+    public string AlbumCountText => Albums.Count == 0 ? "" : Words.Count(Strings.Albums_Count, Albums.Count);
 
     private AlbumVm? _selectedAlbum;
     public AlbumVm? SelectedAlbum
@@ -755,7 +855,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             foreach (var album in _artistAlbums) _ = LoadCoverAsync(album);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Fail(LogArea.Server, $"Couldn't load albums: {ex.Message}"); }
+        catch (Exception ex) { Fail(LogArea.Server, Words.Say(nameof(Strings.Albums_Error_Load), ex.Message)); }
     }
 
     private async Task LoadCoverAsync(AlbumVm album)
@@ -780,7 +880,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // shows of it (all of them for a marked artist, or with Show all), and ShowViewAlbums goes back.
     // The played views list albums only. Not saved.
 
-    public IReadOnlyList<string> ViewLabels { get; } = LibraryViews.All.Select(v => v.Label()).ToList();
+    public IReadOnlyList<string> ViewLabels { get; } = LibraryViews.All.Select(v => v.Name()).ToList();
 
     private LibraryView _view;
     public LibraryView View
@@ -824,23 +924,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Why the artist list is empty in a view, or null.</summary>
     public string? ArtistPaneNote => View switch
     {
-        LibraryView.RecentlyPlayed or LibraryView.MostPlayed => $"{View.Label()} lists albums, not artists.",
+        LibraryView.RecentlyPlayed or LibraryView.MostPlayed => Words.Format(Strings.Artists_Note_AlbumsOnly, View.Name()),
         _ when Artists.Count > 0 => null,
-        _ when Filtering => IsSearching ? "Searching…" : "No matches.",
+        _ when Filtering => IsSearching ? Strings.Search_Note_Searching : Strings.Search_Note_NoMatches,
         LibraryView.Library => null,
         _ when !_viewLoaded => null,
-        LibraryView.Favourites => "No favourites.",
-        LibraryView.Liked => "Nothing liked.",
-        _ => "Nothing is hidden.",
+        LibraryView.Favourites => Strings.Artists_Note_NoFavourites,
+        LibraryView.Liked => Strings.Artists_Note_NothingLiked,
+        _ => Strings.View_Note_NothingHidden,
     };
 
     /// <summary>Why the view's album list is empty, once it has loaded, or null.</summary>
     public string? AlbumPaneNote => !ShowingViewAlbums || !_viewLoaded || Albums.Count > 0 ? null : View switch
     {
-        LibraryView.Favourites => "No favourite albums. Right-click an artist or album, or use the heart on an album, to add one.",
-        LibraryView.Liked => "No liked albums. Right-click an artist or album, or use the thumbs up on an album, to like one.",
-        LibraryView.Hidden => "Nothing is hidden.",
-        _ => "Nothing played yet.",
+        LibraryView.Favourites => Strings.Albums_Note_NoFavourites,
+        LibraryView.Liked => Strings.Albums_Note_NothingLiked,
+        LibraryView.Hidden => Strings.View_Note_NothingHidden,
+        _ => Strings.Albums_Note_NothingPlayed,
     };
 
     /// <summary>Shows the view's albums again (after picking one of its artists), fetched afresh.</summary>
@@ -891,7 +991,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             foreach (var album in albums) _ = LoadCoverAsync(album);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { if (!ct.IsCancellationRequested) Fail(LogArea.Server, $"Couldn't load {view.Label()}: {ex.Message}"); }
+        catch (Exception ex) { if (!ct.IsCancellationRequested) Fail(LogArea.Server, Words.Say(nameof(Strings.View_Error_Load), view.Name(), ex.Message)); }
         finally
         {
             if (_viewCts == cts) IsBusy = false;
@@ -998,7 +1098,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             Show(id, old);
-            Fail(LogArea.Marks, $"Couldn't save the change to {item}: {ex.Message}");
+            Fail(LogArea.Marks, Words.Say(nameof(Strings.Marks_Error_Save), item, ex.Message));
         }
         finally
         {
@@ -1030,7 +1130,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Tracks = tracks;
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Fail(LogArea.Server, $"Couldn't load tracks: {ex.Message}"); }
+        catch (Exception ex) { Fail(LogArea.Server, Words.Say(nameof(Strings.Tracks_Error_Load), ex.Message)); }
     }
 
     private async Task<List<TrackVm>> FetchTracksAsync(AlbumVm album, CancellationToken ct)
@@ -1050,9 +1150,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         get
         {
             if (Queue.Count == 0) return "";
-            var count = Queue.Count == 1 ? "1 track" : $"{Queue.Count} tracks";
+            var count = Words.Count(Strings.Queue_Count_Tracks, Queue.Count);
             var seconds = Queue.Sum(e => e.Track.Seconds ?? 0);
-            return seconds > 0 ? $"{count} · {TrackVm.FormatTime(seconds)}" : count;
+            return seconds > 0 ? Words.Format(Strings.Queue_Summary, count, TrackVm.FormatTime(seconds)) : count;
         }
     }
 
@@ -1068,7 +1168,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var (_, last) = AlbumRunAt(first);
             var n = last - first + 1;
             for (var i = first; i <= last; i++)
-                Queue[i].RemoveAlbumLabel = Queue[i].Album is null ? null : n == 1 ? "Remove album (1 track)" : $"Remove album ({n} tracks)";
+                Queue[i].RemoveAlbumLabel = Queue[i].Album is null ? null : Words.Count(Strings.Queue_Item_RemoveAlbum, n);
             first = last + 1;
         }
     }
@@ -1149,7 +1249,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Fail(LogArea.App, $"Couldn't put back the queue: {ex.Message}");
+            Fail(LogArea.App, Words.Say(nameof(Strings.Queue_Error_Restore), ex.Message));
         }
     }
 
@@ -1170,7 +1270,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
             catch (Exception ex)
             {
-                Fail(LogArea.App, $"Couldn't save the queue: {ex.Message}");
+                Fail(LogArea.App, Words.Say(nameof(Strings.Queue_Error_Save), ex.Message));
             }
         }
 
@@ -1209,7 +1309,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Fail(LogArea.Playback, $"Couldn't queue {album.Title}: {ex.Message}");
+            Fail(LogArea.Playback, Words.Say(nameof(Strings.Queue_Error_Add), album.Title, ex.Message));
         }
     }
 
@@ -1283,7 +1383,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_player is null)
         {
-            Status = PlaybackUnavailable;
+            Status = PlaybackUnavailable.Shown;
             return;
         }
         var index = Queue.IndexOf(entry);
@@ -1298,7 +1398,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_player is null)
         {
-            Status = PlaybackUnavailable;
+            Status = PlaybackUnavailable.Shown;
             return;
         }
 
@@ -1317,7 +1417,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Fail(LogArea.Playback, $"Couldn't play {album.Title}: {ex.Message}");
+            Fail(LogArea.Playback, Words.Say(nameof(Strings.Player_Error_Play), album.Title, ex.Message));
         }
     }
 
@@ -1391,7 +1491,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private object? _nowPlayingCover;
     public object? NowPlayingCover { get => _nowPlayingCover; private set => SetProperty(ref _nowPlayingCover, value); }
 
-    private string _nowPlayingTitle = "Nothing playing";
+    private string _nowPlayingTitle = Strings.Player_Title_Nothing;
     public string NowPlayingTitle { get => _nowPlayingTitle; private set => SetProperty(ref _nowPlayingTitle, value); }
 
     private string _nowPlayingSubtitle = "";
@@ -1445,7 +1545,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string BassLabel => Tone.Label(_bass);
     public string TrebleLabel => Tone.Label(_treble);
     public bool IsToneFlat => _bass == 0 && _treble == 0;
-    public string ToneTip => IsToneFlat ? "Bass and treble" : $"Bass {BassLabel}, treble {TrebleLabel}";
+    public string ToneTip => IsToneFlat ? Strings.Tone_Tip_Flat : Words.Format(Strings.Tone_Tip_Levels, BassLabel, TrebleLabel);
 
     public RelayCommand FlatToneCommand { get; }
 
@@ -1532,7 +1632,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         if (entry is null)
         {
-            NowPlayingTitle = "Nothing playing";
+            NowPlayingTitle = Strings.Player_Title_Nothing;
             NowPlayingSubtitle = "";
             NowPlayingCover = null;
             WindowTitle = AppName;
@@ -1542,7 +1642,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             NowPlayingTitle = entry.Title;
             NowPlayingSubtitle = entry.Subtitle;
             NowPlayingCover = entry.Album?.Cover;
-            WindowTitle = $"{entry.Title} — {entry.Artist} · {AppName}";
+            WindowTitle = Words.Format(Strings.Window_Title_Playing, entry.Title, entry.Artist, AppName);
         }
     }
 
@@ -1550,7 +1650,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public void SaveSettings()
     {
         try { _store.Save(Settings); }
-        catch (Exception ex) { Fail(LogArea.App, $"Couldn't save settings: {ex.Message}"); }
+        catch (Exception ex) { Fail(LogArea.App, Words.Say(nameof(Strings.Settings_Error_Save), ex.Message)); }
     }
 
     // ------------------------------------------------------------------ the app's log
@@ -1561,14 +1661,33 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         catch { /* nowhere to say so */ }
     }
 
-    /// <summary>Shows a problem in the status bar and logs it.</summary>
-    private void Fail(LogArea area, string message)
+    /// <summary>Shows a problem in the status bar, in the user's language, and logs it in English.</summary>
+    private void Fail(LogArea area, Words.Message message)
     {
-        Status = message;
-        Log(area, message);
+        Status = message.Shown;
+        Log(area, message.Logged);
     }
 
     /// <summary>The app is going down: the error goes in the log, and the next start says so.</summary>
+    /// <summary>The app crashed last time (said once: the flag is cleared at this start). The splash offers to report it.</summary>
+    public bool CrashedLastTime { get; }
+
+    private bool _offerCrashReports;
+    /// <summary>
+    /// Offer to report a crash at the next start (Options; off is the splash's "Don't ask again"). A tier 2
+    /// dialog: some users always report and some never will.
+    /// </summary>
+    public bool OfferCrashReports
+    {
+        get => _offerCrashReports;
+        set
+        {
+            if (!SetProperty(ref _offerCrashReports, value)) return;
+            Settings.OfferCrashReports = value;
+            SaveSettings();
+        }
+    }
+
     public void NoteCrash(Exception error)
     {
         Log(LogArea.Crash, AppLog.Crash(error));

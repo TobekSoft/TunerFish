@@ -71,7 +71,7 @@ public sealed class SearchTests
         var r = Find("breathe");
         Assert.Equal(new[] { "faith", "floyd", "prodigy" }, Ids(r));
         Assert.Equal(new[] { "dsotm" }, AlbumsOf(r, "floyd"));
-        Assert.Equal(new MatchNote("Breathe (The Dark Side of the Moon)"), r.NoteOf("floyd"));
+        Assert.Equal(new MatchNote("The Dark Side of the Moon", Track: "Breathe"), r.NoteOf("floyd"));
         Assert.Equal(new[] { "breathe-album" }, AlbumsOf(r, "faith")); // the album title, before its tracks
     }
 
@@ -99,7 +99,6 @@ public sealed class SearchTests
         var r = Find("the", Only(SearchScope.Albums));
         Assert.Equal(new[] { "dsotm", "wall" }, AlbumsOf(r, "floyd"));
         Assert.Equal(new MatchNote("The Dark Side of the Moon", More: 1), r.NoteOf("floyd"));
-        Assert.Equal("The Dark Side of the Moon +1", r.NoteOf("floyd")!.ToString());
     }
 
     [Fact]
@@ -115,6 +114,32 @@ public sealed class SearchTests
     {
         Assert.True(Search.Matches("Déjà Vu", "deja vu"));
         Assert.True(Search.Matches("Déjà Vu", "DÉJÀ"));
+    }
+
+    [Fact]
+    public void Symbols_CanBeLeftOut_OrReadAsLetters()
+    {
+        Assert.True(Search.Matches("P!nk", "pink"));
+        Assert.True(Search.Matches("P!nk", "p!nk"));
+        Assert.True(Search.Matches("P!nk", "pnk"));
+        Assert.True(Search.Matches("Ke$ha", "kesha"));
+        Assert.True(Search.Matches("A$AP Rocky", "asap"));
+        Assert.True(Search.Matches("Panic! at the Disco", "panic at"));
+        Assert.True(Search.Matches("Panic at the Disco", "panic! at"));
+        Assert.True(Search.Matches("AC/DC", "acdc"));
+        Assert.True(Search.Matches("3 Doors Down", "3 doors"));
+        Assert.False(Search.Matches("3 Doors Down", "e doors"));   // digits stay digits
+        Assert.False(Search.Matches("Pink Floyd", "!!"));          // nothing left once symbols go
+    }
+
+    [Fact]
+    public void ArtistNames_IgnoreAccentsAndSymbols_Too()
+    {
+        var pink = new Artist("pink", "P!nk");
+        var bjork = new Artist("bjork", "Björk");
+        var list = FilteredArtists<Artist>.All(new[] { bjork, Faith, pink, Floyd, Prodigy });
+        Assert.Equal(new[] { "pink", "floyd" }, Ids(Search.Narrow(list, "pink", Only(SearchScope.Artists), [], showHidden: false)));
+        Assert.Equal(new[] { "bjork" }, Ids(Search.Narrow(list, "bjork", Only(SearchScope.Artists), [], showHidden: false)));
     }
 
     [Fact]

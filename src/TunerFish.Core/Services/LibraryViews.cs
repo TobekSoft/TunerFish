@@ -72,13 +72,6 @@ public static class LibraryViews
     /// <summary>In the order the chooser lists them.</summary>
     public static readonly IReadOnlyList<LibraryView> All = Enum.GetValues<LibraryView>();
 
-    public static string Label(this LibraryView view) => view switch
-    {
-        LibraryView.RecentlyPlayed => "Recently played",
-        LibraryView.MostPlayed => "Most played",
-        _ => view.ToString(),
-    };
-
     public static bool ByMarks(this LibraryView view) =>
         view is LibraryView.Favourites or LibraryView.Liked or LibraryView.Hidden;
 

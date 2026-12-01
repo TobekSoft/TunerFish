@@ -5,7 +5,9 @@
     <AssemblyName>TunerFish</AssemblyName>
     <RootNamespace>TunerFish</RootNamespace>
     <!-- Shown in the About window (AppInfo.Version). -->
-    <Version>0.9.11</Version>
+    <Version>1.1.0</Version>
+    <!-- The Windows exe's icon (Explorer, taskbar, installer). Made from Assets/icon by branding/make-ico.py. -->
+    <ApplicationIcon>tunerfish.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <!-- Reflection bindings: view models expose some values as object (e.g. cover bitmaps). -->
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
@@ -28,5 +30,12 @@
 
   <ItemGroup>
     <ProjectReference Include="../TunerFish.Core/TunerFish.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Windows: libmpv-2.dll from artifacts/libmpv beside builds and test runs (not publish: the installer adds it).
+       Linux uses the system libmpv2, so this does nothing there. -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)../../artifacts/libmpv/libmpv-2.dll')">
+    <None Include="$(MSBuildThisFileDirectory)../../artifacts/libmpv/libmpv-2.dll"
+          Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

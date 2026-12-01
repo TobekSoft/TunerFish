@@ -190,7 +190,7 @@ public sealed class MainViewModelPlaybackTests : IDisposable
         using var away = FakeJellyfinServer.WithId(FakeJellyfinServer.ServerId); // the same server, reached another way
         var vm = await _h.OnRevolverAsync();
         vm.NewServerAddress = away.Url;
-        vm.AddServerAddress();
+        await vm.AddServerAddressAsync();
         await vm.PlayFromTrackAsync(vm.Tracks[1]);
         await WaitForTrack(vm, "t2");
 

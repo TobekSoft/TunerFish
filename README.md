@@ -6,9 +6,40 @@ record collection: **album artist (A–Z) → albums (by title or year) → clic
 Jellyfin does the scanning, tag reading and storage. TunerFish never touches your files,
 never scans folders, and doesn't care about Flatpak sandboxes or drive mount timing.
 
-> **Platform:** TunerFish currently targets **Linux** (developed and tested on Linux Mint / X11).
-> It's built on cross-platform pieces (.NET, Avalonia, libmpv), but Windows and macOS aren't
-> supported yet: there's no packaging for them, no bundled libmpv, and it hasn't been tested there.
+> **Platform:** **Linux**: a `.deb` for Debian, Ubuntu and Linux Mint, and a `.tar.gz` for other
+> distributions (developed and tested on Linux Mint / X11). A **Windows** installer is to follow: it can
+> be built (see below) but isn't released yet. **macOS** isn't built: it would need a bundled libmpv and
+> Apple signing, which can't be done or tested without a Mac. The code is cross-platform (.NET, Avalonia,
+> libmpv), so a port doesn't need a fork.
+
+## Download and install (Linux)
+
+From the [releases page](https://github.com/TobekSoft/TunerFish/releases), take the latest release's
+`.deb` or `.tar.gz`. Each comes with its SHA-256 checksum; `sha256sum <file>` should print the same.
+
+**Debian, Ubuntu, Linux Mint** (Debian 12, Ubuntu 23.04, Linux Mint 22 or later):
+
+```bash
+sudo apt install ./tunerfish_<version>_amd64.deb
+```
+
+TunerFish is then in the menu under Sound & Video. `libmpv2` comes with it as a dependency. Remove it with
+`sudo apt remove tunerfish`; your settings are kept.
+
+**Other distributions:** install your distribution's libmpv (`libmpv2`; `mpv-libs` on Fedora, `mpv` on
+Arch), then:
+
+```bash
+tar xzf tunerfish-<version>-linux-x64.tar.gz
+cd tunerfish-<version>
+./install.sh       # for your user, no sudo; ./uninstall.sh removes it
+```
+
+Both are self-contained: .NET doesn't need to be installed.
+
+On the first start TunerFish looks for a Jellyfin server on your network and fills in its address
+(several found: pick one). Sign in with your Jellyfin user name and password. Only the session token is
+stored, never the password.
 
 ## What it does
 
@@ -38,13 +69,21 @@ never scans folders, and doesn't care about Flatpak sandboxes or drive mount tim
 - Space / media keys for play-pause, next, previous (while the window has focus)
 - An **app log** for bug reports (Menu → Open log folder): connections, errors and crashes, never your
   token or password
+- **Finds your server** at sign-in: it looks for Jellyfin on your home network, so the address is
+  usually filled in for you. Several addresses for one server (Options → Server addresses, e.g. at home
+  and over a VPN), and it reconnects by itself when the network changes
+- **Report a problem** and **Suggest a feature** (About): on GitHub or by email, with a few questions
+  filled in and what it runs on. A problem report shows the app log with your server addresses, user
+  name and home folder replaced, to copy and paste in; nothing is sent by the app itself
+- A **splash screen** while the library loads. After a crash, it offers to report it (Options →
+  Offer to report crashes turns that off)
 - Remembers the queue, paused where you left off (or Options → Clear queue on exit), and window size,
   pane sizes, columns, sort, volume, bass and treble and the last artist you viewed
 
 Compilations tagged with the album name as Album Artist show up as their own "artist",
 filed alphabetically under their own name.
 
-## Setup
+## Build from source
 
 Requirements: .NET 10 SDK and libmpv. On Debian, Ubuntu or Linux Mint:
 
@@ -62,8 +101,8 @@ dotnet run --project src/TunerFish.Desktop
 
 Or open `TunerFish.sln` in Rider (or another .NET IDE) and run the **TunerFish.Desktop** project.
 
-First run asks for your Jellyfin server address (e.g. `192.168.1.20:8096`), user name and password.
-Only the session token is stored, never the password. The eye in the password box shows what you typed.
+The first run looks for your server and asks for your user name and password (see Download and
+install). The eye in the password box shows what you typed.
 
 ## Optional: Avalonia licence key
 
@@ -77,7 +116,7 @@ your key in. `Directory.Build.props` picks it up automatically. Never commit it.
 | Project | What's in it |
 |---|---|
 | `src/TunerFish.Core` | All behaviour: Jellyfin client, mpv playback, settings, sort order, view models. No UI packages. |
-| `src/TunerFish.Desktop` | The Avalonia windows (main, About) and app startup. `AppInfo.cs` holds the display name. |
+| `src/TunerFish.Desktop` | The Avalonia windows (main, splash, About, Report a problem) and app startup. `AppInfo.cs` holds the display name. |
 | `branding/` | SVG masters for the icon and logo (not part of the build). |
 | `tests/TunerFish.Tests` | xUnit tests against a fake Jellyfin server and real (silent) libmpv. |
 
@@ -104,6 +143,8 @@ them out with `dotnet test TunerFish.sln --filter "Category!=Integration"`.
 | Saved queue | `~/.local/share/TunerFish/tunerfish.db` |
 | App log | `~/.local/state/TunerFish/logs/`, one file a day, a month kept (Menu → Open log folder) |
 
+On Windows: settings in `%APPDATA%\TunerFish\`; the queue, cover cache and logs in `%LOCALAPPDATA%\TunerFish\`.
+
 Settings are plain, readable JSON. Choices are stored as words (`"AlbumSort": "YearAscending"`),
 not numbers, and a value the app doesn't recognise resets **only that one setting**. If the file
 is ever unreadable, it's copied aside as `settings.json.unreadable-<date>` rather than overwritten.
@@ -125,7 +166,7 @@ is ever unreadable, it's copied aside as `settings.json.unreadable-<date>` rathe
 
 ```bash
 ./package-deb.sh          # artifacts/tunerfish_<version>_amd64.deb
-./package-deb.sh beta.1   # artifacts/tunerfish_<version>~beta.1_amd64.deb (a pre-release)
+./package-deb.sh beta.1   # artifacts/tunerfish_<version>-beta.1_amd64.deb (a pre-release: package version <version>~beta.1)
 sudo apt install ./artifacts/tunerfish_<version>_amd64.deb
 ```
 
@@ -139,6 +180,38 @@ The launcher uses `Icon=tunerfish` and `StartupWMClass=tunerfish`; the app sets 
 `tunerfish`, so the panel shows the TunerFish icon for the running window. If the menu still shows an
 old icon, log out and back in.
 
+## Build a .tar.gz (any distribution)
+
+```bash
+./package-tar.sh          # artifacts/tunerfish-<version>-linux-x64.tar.gz
+./package-tar.sh beta.1   # artifacts/tunerfish-<version>-beta.1-linux-x64.tar.gz
+```
+
+For Fedora, Arch, openSUSE and the rest. It holds the self-contained app (no .NET needed), the icons,
+the launcher, `install.sh`, `uninstall.sh` and a `README.txt`. Unpack it and run `./install.sh`: it
+installs the ready-built app, without building anything, the same way as from the source tree. It needs the
+distribution's libmpv (`libmpv2`; `mpv-libs` on Fedora, `mpv` on Arch).
+
+## Build a Windows installer
+
+Not released yet. Built on Windows with [Inno Setup 6 or 7](https://jrsoftware.org/isinfo.php) (`iscc` on the PATH). Windows has
+no libmpv package, so the installer bundles it: download an `mpv-dev-x86_64-...7z` build from
+[shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake/releases) and put its
+`libmpv-2.dll` in `artifacts\libmpv\` (not committed). Then, from the repo root:
+
+```bat
+dotnet publish src\TunerFish.Desktop -c Release -r win-x64 --self-contained -o artifacts\win-x64
+iscc installer\tunerfish.iss                   :: artifacts\tunerfish-<version>-win-x64-setup.exe
+iscc /DSuffix=beta.1 installer\tunerfish.iss   :: artifacts\tunerfish-<version>-beta.1-win-x64-setup.exe
+```
+
+The version comes from `<Version>` in `TunerFish.Desktop.csproj`. The setup installs for the current user
+(no admin rights) into `%LOCALAPPDATA%\Programs\TunerFish`, with a Start menu shortcut (and a desktop one if
+ticked). A newer setup upgrades it in place. Remove it from Settings → Apps; your settings are kept.
+
+The `dotnet publish` step also works on Linux (`-r win-x64` builds the Windows exe, icon included), so you
+can build there and copy `artifacts/win-x64` across; only `iscc` needs Windows.
+
 ## Artwork
 
 | Where | What |
@@ -148,9 +221,10 @@ old icon, log out and back in.
 | `src/TunerFish.Desktop/Assets/logo/` | `tunerfish-logo-512.png`, shown on the sign-in screen and in the About window. |
 
 The app uses PNGs only (Avalonia doesn't draw SVG). After changing an SVG, re-export the PNGs at the
-same sizes and names. The app name, version and description shown in the UI come from
+same sizes and names, then run `python3 branding/make-ico.py` to rebuild the Windows icon
+(`src/TunerFish.Desktop/tunerfish.ico`, 16–256 px) from them. The app name, version and description shown in the UI come from
 `src/TunerFish.Desktop/AppInfo.cs`; the version is `<Version>` in `TunerFish.Desktop.csproj`.
-**Options → About TunerFish…** shows them, along with the Avalonia and libmpv versions.
+**Menu (☰) → About** shows them, along with the Avalonia and libmpv versions.
 
 ## Working on it with Claude Code
 
@@ -167,5 +241,10 @@ pre-approves routine `dotnet` build, run and test commands. Start Claude Code in
 MIT, © 2026 Tobeksoft. See [LICENSE](LICENSE). The icon and logo (`branding/`, `src/TunerFish.Desktop/Assets/`)
 were made with AI image tools and may be used on the same terms.
 
-Playback uses [libmpv](https://mpv.io), which is loaded from your system at runtime and not distributed
-with TunerFish; it has its own licence (GPL or LGPL, depending on how it was built).
+The Linux packages include the .NET runtime and the libraries TunerFish is built on, each under its own
+licence (MIT, Apache-2.0, public domain): see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and `licenses/`.
+
+Playback uses [libmpv](https://mpv.io), which has its own licence (GPL or LGPL, depending on how it was
+built). On Linux it's loaded from your system at runtime and not distributed with TunerFish. The Windows
+installer includes a copy, a build from [shinchiro/mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake),
+whose source is available there and at [mpv-player/mpv](https://github.com/mpv-player/mpv).

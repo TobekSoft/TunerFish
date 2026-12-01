@@ -60,7 +60,7 @@ public sealed class SettingsStoreTests : IDisposable
         var s = store.Load();
 
         Assert.Equal(80, s.Volume);
-        Assert.NotNull(store.LoadWarning);
+        Assert.NotNull(store.LoadFailure);
         var backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(SettingsPath)!, "settings.json.unreadable-*"));
         Assert.Equal("{ this is not json", File.ReadAllText(backup));
     }
@@ -81,7 +81,7 @@ public sealed class SettingsStoreTests : IDisposable
         var s = store.Load();
 
         Assert.Equal(42, s.Volume);
-        Assert.Null(store.LoadWarning);
+        Assert.Null(store.LoadFailure);
     }
 
     [Fact]
@@ -96,6 +96,6 @@ public sealed class SettingsStoreTests : IDisposable
         var s = store.Load();
 
         Assert.Equal(42, s.Volume);
-        Assert.Null(store.LoadWarning);
+        Assert.Null(store.LoadFailure);
     }
 }

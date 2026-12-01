@@ -9,6 +9,15 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
+  <!-- Release builds must not carry the build machine's home path (in the DLLs, or in stack traces in crash logs).
+       PathMap names source files as /_/... DebugType none, because Avalonia's XAML compiler (12.1.1) records
+       App.axaml's full path in the debug info and the DLL whatever PathMap says; the packages dropped the .pdb files
+       anyway, so the shipped stack traces had no line numbers before either. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
   <!--
     Optional licences (Avalonia key, Six Labors licence file), kept outside the repo.
     Looks for .licenses/Licenses.props in this folder or any folder above it, e.g.

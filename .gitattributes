@@ -1,0 +1,11 @@
+# Text files are stored with LF; Git converts to the platform's line endings on checkout.
+* text=auto
+
+# Run on Linux (or by bash on Windows): must stay LF everywhere.
+*.sh      text eol=lf
+*.desktop text eol=lf
+
+# Binary: never convert or diff.
+*.png binary
+*.ico binary
+*.dll binary

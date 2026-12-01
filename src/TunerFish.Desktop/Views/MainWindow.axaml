@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:TunerFish.ViewModels"
+        xmlns:res="clr-namespace:TunerFish.Resources;assembly=TunerFish.Core"
         x:Class="TunerFish.Views.MainWindow"
         Title="{Binding WindowTitle}"
         Icon="avares://TunerFish/Assets/icon/tunerfish-256.png"
@@ -114,41 +115,43 @@
                      VerticalAlignment="Center" Margin="0,0,16,0" />
           <!-- Menu. Options… and Columns… open their panels from this button (wired up in code-behind). -->
           <Button x:Name="MenuButton" DockPanel.Dock="Right" Content="☰" VerticalAlignment="Center"
-                  ToolTip.Tip="Menu">
+                  ToolTip.Tip="{x:Static res:Strings.Menu_Tip_Menu}">
             <Button.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuItem x:Name="OptionsMenuItem" Header="Options…" />
-                <MenuItem x:Name="ColumnsMenuItem" Header="Columns…" />
+                <MenuItem x:Name="OptionsMenuItem" Header="{x:Static res:Strings.Menu_Item_Options}" />
+                <MenuItem x:Name="ColumnsMenuItem" Header="{x:Static res:Strings.Menu_Item_Columns}" />
                 <!-- Header ("About TunerFish…") is set from AppInfo in code. -->
-                <MenuItem x:Name="LogFolderMenuItem" Header="Open log folder" />
+                <MenuItem x:Name="LogFolderMenuItem" Header="{x:Static res:Strings.Menu_Item_LogFolder}" />
                 <MenuItem x:Name="AboutMenuItem" />
                 <Separator />
-                <MenuItem Header="Sign out" Command="{Binding SignOutCommand}" />
+                <MenuItem Header="{x:Static res:Strings.Menu_Item_SignOut}" Command="{Binding SignOutCommand}" />
               </MenuFlyout>
             </Button.Flyout>
             <FlyoutBase.AttachedFlyout>
               <Flyout Placement="BottomEdgeAlignedRight">
                 <StackPanel Spacing="8" Width="300">
                   <StackPanel Orientation="Horizontal" Spacing="10">
-                    <TextBlock Text="Theme" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Static res:Strings.Options_Label_Theme}" VerticalAlignment="Center" />
                     <ComboBox SelectedIndex="{Binding ThemeIndex}" MinWidth="120">
-                      <ComboBoxItem>Light</ComboBoxItem>
-                      <ComboBoxItem>Dark</ComboBoxItem>
-                      <ComboBoxItem>System</ComboBoxItem>
+                      <ComboBoxItem Content="{x:Static res:Strings.Options_Theme_Light}" />
+                      <ComboBoxItem Content="{x:Static res:Strings.Options_Theme_Dark}" />
+                      <ComboBoxItem Content="{x:Static res:Strings.Options_Theme_System}" />
                     </ComboBox>
                   </StackPanel>
                   <Separator />
-                  <CheckBox Content="Single click plays album" IsChecked="{Binding SingleClickPlaysAlbum}" />
-                  <CheckBox Content="Show hidden artists and albums" IsChecked="{Binding ShowHidden}" />
-                  <CheckBox Content="Clear queue on exit" IsChecked="{Binding ClearQueueOnExit}"
-                            ToolTip.Tip="Otherwise the queue and the place in the track are kept for next time." />
+                  <CheckBox Content="{x:Static res:Strings.Options_Check_SingleClickPlays}" IsChecked="{Binding SingleClickPlaysAlbum}" />
+                  <CheckBox Content="{x:Static res:Strings.Options_Check_ShowHidden}" IsChecked="{Binding ShowHidden}" />
+                  <CheckBox Content="{x:Static res:Strings.Options_Check_ClearQueue}" IsChecked="{Binding ClearQueueOnExit}"
+                            ToolTip.Tip="{x:Static res:Strings.Options_Tip_ClearQueue}" />
+                  <!-- Tier 2's "Don't ask again" (the splash after a crash), turned back on here. -->
+                  <CheckBox Content="{x:Static res:Strings.Options_Check_OfferCrashReports}" IsChecked="{Binding OfferCrashReports}" />
                   <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="10"
-                             Text="Artists and albums are filed by their sort name in Jellyfin. To file one differently, change its Sort name in Jellyfin's metadata editor." />
+                             Text="{x:Static res:Strings.Options_Note_Filing}" />
                   <Separator />
                   <!-- Server addresses: re-checked each time the panel opens (code-behind). -->
-                  <TextBlock Text="Server addresses" FontWeight="SemiBold" />
+                  <TextBlock Text="{x:Static res:Strings.Options_Label_ServerAddresses}" FontWeight="SemiBold" />
                   <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="10"
-                             Text="Tried in this order; the first that answers is used. Add one for each way you reach the same server, e.g. home network then NetBird." />
+                             Text="{x:Static res:Strings.Options_Note_ServerAddresses}" />
                   <ItemsControl ItemsSource="{Binding ServerAddresses}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
@@ -158,20 +161,21 @@
                             <TextBlock Text="{Binding StatusText}" Opacity="0.65" FontSize="10" />
                           </StackPanel>
                           <Button Grid.Column="1" Content="↑" Command="{Binding MoveUpCommand}" IsVisible="{Binding CanMoveUp}"
-                                  Background="Transparent" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="Try this one earlier" />
+                                  Background="Transparent" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="{x:Static res:Strings.Options_Tip_AddressEarlier}" />
                           <Button Grid.Column="2" Content="✕" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
-                                  Background="Transparent" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="Remove" />
+                                  Background="Transparent" Padding="6,2" VerticalAlignment="Center" ToolTip.Tip="{x:Static res:Strings.Common_Tip_Remove}" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <TextBox Grid.Column="0" Text="{Binding NewServerAddress}" PlaceholderText="e.g. 100.64.0.5:8096">
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="2">
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static res:Strings.Options_Hint_Address}" Opacity="0.65" FontSize="10" Margin="2,0,0,0" />
+                    <TextBox Grid.Column="0" Text="{Binding NewServerAddress}" PlaceholderText="{x:Static res:Strings.Options_Placeholder_Address}">
                       <TextBox.KeyBindings>
                         <KeyBinding Gesture="Enter" Command="{Binding AddServerAddressCommand}" />
                       </TextBox.KeyBindings>
                     </TextBox>
-                    <Button Grid.Column="1" Content="Add" Command="{Binding AddServerAddressCommand}" />
+                    <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Button_Add}" Command="{Binding AddServerAddressCommand}" />
                   </Grid>
                 </StackPanel>
               </Flyout>
@@ -191,14 +195,29 @@
         <DockPanel Grid.Column="0">
           <!-- The whole library, or a view of your own marks and plays. Not saved. -->
           <ComboBox DockPanel.Dock="Top" Margin="8,8,8,0" HorizontalAlignment="Stretch"
-                    ItemsSource="{Binding ViewLabels}" SelectedIndex="{Binding ViewIndex}" ToolTip.Tip="Show" />
-          <TextBox DockPanel.Dock="Top" Margin="8,8,8,4" PlaceholderText="Search"
-                   Text="{Binding ArtistFilter}" />
-          <!-- What the search looks in, any combination (at least one stays on). Remembered. -->
-          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="8,0,8,6">
-            <ToggleButton Classes="scope" Content="Artists" IsChecked="{Binding SearchArtists}" ToolTip.Tip="Search artist names" />
-            <ToggleButton Classes="scope" Content="Albums" IsChecked="{Binding SearchAlbums}" ToolTip.Tip="Search album titles" />
-            <ToggleButton Classes="scope" Content="Tracks" IsChecked="{Binding SearchTracks}" ToolTip.Tip="Search track titles" />
+                    ItemsSource="{Binding ViewLabels}" SelectedIndex="{Binding ViewIndex}" ToolTip.Tip="{x:Static res:Strings.Artists_Tip_View}" />
+          <StackPanel x:Name="SearchPanel" DockPanel.Dock="Top">
+            <TextBox x:Name="SearchBox" Margin="8,8,8,4" PlaceholderText="{x:Static res:Strings.Search_Placeholder_Box}" Text="{Binding ArtistFilter}">
+              <!-- ✕ clears the search and keeps the cursor in the box, ready for the next one. -->
+              <TextBox.InnerRightContent>
+                <Button x:Name="ClearSearchButton" Content="✕" ToolTip.Tip="{x:Static res:Strings.Search_Tip_Clear}"
+                        Background="Transparent" Padding="6,0" MinHeight="0" FontSize="11" VerticalAlignment="Stretch"
+                        IsVisible="{Binding ArtistFilter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </TextBox.InnerRightContent>
+            </TextBox>
+            <!-- What the search looks in, any combination (at least one stays on). Remembered.
+                 Shown only while the search has focus (box or chips) or holds text. -->
+            <StackPanel Orientation="Horizontal" Spacing="4" Margin="8,0,8,6">
+              <StackPanel.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                  <Binding ElementName="SearchPanel" Path="IsKeyboardFocusWithin" />
+                  <Binding Path="ArtistFilter" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+                </MultiBinding>
+              </StackPanel.IsVisible>
+              <ToggleButton Classes="scope" Content="{x:Static res:Strings.Search_Scope_Artists}" IsChecked="{Binding SearchArtists}" ToolTip.Tip="{x:Static res:Strings.Search_Tip_Artists}" />
+              <ToggleButton Classes="scope" Content="{x:Static res:Strings.Search_Scope_Albums}" IsChecked="{Binding SearchAlbums}" ToolTip.Tip="{x:Static res:Strings.Search_Tip_Albums}" />
+              <ToggleButton Classes="scope" Content="{x:Static res:Strings.Search_Scope_Tracks}" IsChecked="{Binding SearchTracks}" ToolTip.Tip="{x:Static res:Strings.Search_Tip_Tracks}" />
+            </StackPanel>
           </StackPanel>
           <TextBlock DockPanel.Dock="Top" Text="{Binding ArtistPaneNote}" IsVisible="{Binding ArtistPaneNote, Converter={x:Static ObjectConverters.IsNotNull}}"
                      Margin="12,4" TextWrapping="Wrap" Opacity="0.55" />
@@ -220,7 +239,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <ListBox x:Name="ArtistList" ItemsSource="{Binding Artists}" SelectedItem="{Binding SelectedArtist}"
-                   Background="Transparent">
+                   Background="Transparent" Margin="6,6,0,0"> <!-- a fixed gap, so a half-scrolled row isn't read as under the search box -->
             <ListBox.Styles>
               <Style Selector="ListBoxItem">
                 <Setter Property="Padding" Value="8,4" />
@@ -236,7 +255,7 @@
                 <Grid ColumnDefinitions="*,Auto" Background="Transparent">
                   <Grid.ContextMenu>
                     <ContextMenu>
-                      <MenuItem Header="Favourite" Command="{Binding ToggleFavouriteCommand}">
+                      <MenuItem Header="{x:Static res:Strings.Marks_Name_Favourite}" Command="{Binding ToggleFavouriteCommand}">
                         <MenuItem.Icon>
                           <Panel>
                             <PathIcon Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" />
@@ -244,7 +263,7 @@
                           </Panel>
                         </MenuItem.Icon>
                       </MenuItem>
-                      <MenuItem Header="Like" Command="{Binding ToggleLikeCommand}">
+                      <MenuItem Header="{x:Static res:Strings.Marks_Name_Like}" Command="{Binding ToggleLikeCommand}">
                         <MenuItem.Icon>
                           <Panel>
                             <PathIcon Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" />
@@ -270,9 +289,9 @@
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" Margin="6,0,0,0"
                               VerticalAlignment="Center" IsVisible="{Binding HasMarks}">
-                    <PathIcon Classes="mark" Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" ToolTip.Tip="Favourite" />
-                    <PathIcon Classes="mark" Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" ToolTip.Tip="Liked" />
-                    <PathIcon Classes="mark" Data="{StaticResource ThumbDownOn}" IsVisible="{Binding IsHidden}" ToolTip.Tip="Hidden" />
+                    <PathIcon Classes="mark" Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" ToolTip.Tip="{x:Static res:Strings.Marks_Name_Favourite}" />
+                    <PathIcon Classes="mark" Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" ToolTip.Tip="{x:Static res:Strings.Marks_Badge_Liked}" />
+                    <PathIcon Classes="mark" Data="{StaticResource ThumbDownOn}" IsVisible="{Binding IsHidden}" ToolTip.Tip="{x:Static res:Strings.Marks_Badge_Hidden}" />
                   </StackPanel>
                 </Grid>
               </DataTemplate>
@@ -293,13 +312,13 @@
                 <Slider Width="140" VerticalAlignment="Center"
                         Minimum="{x:Static vm:MainViewModel.MinAlbumArtSize}"
                         Maximum="{x:Static vm:MainViewModel.MaxAlbumArtSize}"
-                        Value="{Binding AlbumArtSize}" ToolTip.Tip="Album art size" />
-                <TextBlock Text="Sort albums" VerticalAlignment="Center" Opacity="0.8" Margin="6,0,0,0" />
+                        Value="{Binding AlbumArtSize}" ToolTip.Tip="{x:Static res:Strings.Albums_Tip_ArtSize}" />
+                <TextBlock Text="{x:Static res:Strings.Albums_Label_Sort}" VerticalAlignment="Center" Opacity="0.8" Margin="6,0,0,0" />
                 <ComboBox SelectedIndex="{Binding AlbumSortIndex}" MinWidth="160" VerticalAlignment="Center"
                           IsEnabled="{Binding !ShowingViewAlbums}">
-                  <ComboBoxItem>Title</ComboBoxItem>
-                  <ComboBoxItem>Year (oldest first)</ComboBoxItem>
-                  <ComboBoxItem>Year (newest first)</ComboBoxItem>
+                  <ComboBoxItem Content="{x:Static res:Strings.Albums_Sort_Title}" />
+                  <ComboBoxItem Content="{x:Static res:Strings.Albums_Sort_YearOldest}" />
+                  <ComboBoxItem Content="{x:Static res:Strings.Albums_Sort_YearNewest}" />
                 </ComboBox>
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="12">
@@ -340,10 +359,10 @@
                               Background="Transparent">
                     <StackPanel.ContextMenu>
                       <ContextMenu>
-                        <MenuItem Header="Play" Command="{Binding PlayCommand}" />
-                        <MenuItem Header="Add to queue" Command="{Binding QueueCommand}" />
+                        <MenuItem Header="{x:Static res:Strings.Common_Item_Play}" Command="{Binding PlayCommand}" />
+                        <MenuItem Header="{x:Static res:Strings.Common_Item_AddToQueue}" Command="{Binding QueueCommand}" />
                         <Separator />
-                        <MenuItem Header="Favourite" Command="{Binding ToggleFavouriteCommand}">
+                        <MenuItem Header="{x:Static res:Strings.Marks_Name_Favourite}" Command="{Binding ToggleFavouriteCommand}">
                           <MenuItem.Icon>
                             <Panel>
                               <PathIcon Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" />
@@ -351,7 +370,7 @@
                             </Panel>
                           </MenuItem.Icon>
                         </MenuItem>
-                        <MenuItem Header="Like" Command="{Binding ToggleLikeCommand}">
+                        <MenuItem Header="{x:Static res:Strings.Marks_Name_Like}" Command="{Binding ToggleLikeCommand}">
                           <MenuItem.Icon>
                             <Panel>
                               <PathIcon Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" />
@@ -383,9 +402,9 @@
                                  ToolTip.Tip="{Binding Caption}" />
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3" Margin="4,0,0,0"
                                   VerticalAlignment="Center" IsVisible="{Binding HasMarks}">
-                        <PathIcon Classes="mark" Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" ToolTip.Tip="Favourite" />
-                        <PathIcon Classes="mark" Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" ToolTip.Tip="Liked" />
-                        <PathIcon Classes="mark" Data="{StaticResource ThumbDownOn}" IsVisible="{Binding IsHidden}" ToolTip.Tip="Hidden" />
+                        <PathIcon Classes="mark" Data="{StaticResource HeartOn}" IsVisible="{Binding IsFavourite}" ToolTip.Tip="{x:Static res:Strings.Marks_Name_Favourite}" />
+                        <PathIcon Classes="mark" Data="{StaticResource ThumbUpOn}" IsVisible="{Binding IsLiked}" ToolTip.Tip="{x:Static res:Strings.Marks_Badge_Liked}" />
+                        <PathIcon Classes="mark" Data="{StaticResource ThumbDownOn}" IsVisible="{Binding IsHidden}" ToolTip.Tip="{x:Static res:Strings.Marks_Badge_Hidden}" />
                       </StackPanel>
                     </Grid>
                   </StackPanel>
@@ -403,13 +422,13 @@
                 <!-- The album's marks: heart, thumbs up, thumbs down (hide). -->
                 <StackPanel Orientation="Horizontal" Spacing="0" Margin="0,0,8,0"
                             IsVisible="{Binding SelectedAlbum, Converter={x:Static ObjectConverters.IsNotNull}}">
-                  <Button Classes="markButton" Command="{Binding SelectedAlbum.ToggleFavouriteCommand}" ToolTip.Tip="Favourite">
+                  <Button Classes="markButton" Command="{Binding SelectedAlbum.ToggleFavouriteCommand}" ToolTip.Tip="{x:Static res:Strings.Marks_Name_Favourite}">
                     <Panel>
                       <PathIcon Data="{StaticResource HeartOn}" IsVisible="{Binding SelectedAlbum.IsFavourite}" />
                       <PathIcon Data="{StaticResource HeartOff}" IsVisible="{Binding !SelectedAlbum.IsFavourite}" />
                     </Panel>
                   </Button>
-                  <Button Classes="markButton" Command="{Binding SelectedAlbum.ToggleLikeCommand}" ToolTip.Tip="Like">
+                  <Button Classes="markButton" Command="{Binding SelectedAlbum.ToggleLikeCommand}" ToolTip.Tip="{x:Static res:Strings.Marks_Name_Like}">
                     <Panel>
                       <PathIcon Data="{StaticResource ThumbUpOn}" IsVisible="{Binding SelectedAlbum.IsLiked}" />
                       <PathIcon Data="{StaticResource ThumbUpOff}" IsVisible="{Binding !SelectedAlbum.IsLiked}" />
@@ -422,8 +441,8 @@
                     </Panel>
                   </Button>
                 </StackPanel>
-                <Button Content="+  Add to queue" Command="{Binding QueueSelectedAlbumCommand}" />
-                <Button Content="▶  Play album" Command="{Binding PlaySelectedAlbumCommand}" />
+                <Button Content="{x:Static res:Strings.Album_Button_AddToQueue}" Command="{Binding QueueSelectedAlbumCommand}" />
+                <Button Content="{x:Static res:Strings.Album_Button_PlayAlbum}" Command="{Binding PlaySelectedAlbumCommand}" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <TextBlock Text="{Binding SelectedAlbum.Title}" FontSize="14" FontWeight="SemiBold"
@@ -444,16 +463,16 @@
         <!-- Play queue -->
         <DockPanel Grid.Column="4">
           <DockPanel DockPanel.Dock="Top" Margin="14,10,10,4">
-            <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearQueueCommand}"
-                    IsEnabled="{Binding HasQueue}" ToolTip.Tip="Remove everything from the queue" />
+            <Button DockPanel.Dock="Right" Content="{x:Static res:Strings.Queue_Button_Clear}" Command="{Binding ClearQueueCommand}"
+                    IsEnabled="{Binding HasQueue}" ToolTip.Tip="{x:Static res:Strings.Queue_Tip_Clear}" />
             <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="Queue" FontSize="17" FontWeight="SemiBold" />
+              <TextBlock Text="{x:Static res:Strings.Queue_Title}" FontSize="17" FontWeight="SemiBold" />
               <TextBlock Text="{Binding QueueSummaryText}" Opacity="0.6" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
           </DockPanel>
           <Panel>
             <TextBlock IsVisible="{Binding !HasQueue}" Margin="14,8" TextWrapping="Wrap" Opacity="0.55"
-                       Text="Nothing queued. Double-click an album to play it, or right-click an album or track to add it here." />
+                       Text="{x:Static res:Strings.Queue_Note_Empty}" />
             <!-- Drag a row to reorder; double-click to play; Delete removes. Wired up in code-behind. -->
             <ListBox x:Name="QueueList" ItemsSource="{Binding Queue}" Background="Transparent"
                      SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -469,8 +488,8 @@
                         ColumnDefinitions="18,*,Auto,Auto" Background="Transparent">
                     <Grid.ContextMenu>
                       <ContextMenu>
-                        <MenuItem Header="Play" Command="{Binding PlayCommand}" />
-                        <MenuItem Header="Remove from queue" Command="{Binding RemoveCommand}" />
+                        <MenuItem Header="{x:Static res:Strings.Common_Item_Play}" Command="{Binding PlayCommand}" />
+                        <MenuItem Header="{x:Static res:Strings.Queue_Item_Remove}" Command="{Binding RemoveCommand}" />
                         <MenuItem Header="{Binding RemoveAlbumLabel}" Command="{Binding RemoveAlbumCommand}"
                                   IsVisible="{Binding RemoveAlbumLabel, Converter={x:Static ObjectConverters.IsNotNull}}" />
                       </ContextMenu>
@@ -484,7 +503,7 @@
                     <TextBlock Grid.Column="2" Text="{Binding Length}" Opacity="0.65" Margin="8,0,2,0"
                                VerticalAlignment="Center" />
                     <Button Grid.Column="3" Classes="remove" Content="✕" Command="{Binding RemoveCommand}"
-                            VerticalAlignment="Center" ToolTip.Tip="Remove from queue" />
+                            VerticalAlignment="Center" ToolTip.Tip="{x:Static res:Strings.Queue_Item_Remove}" />
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -505,10 +524,10 @@
             <TextBlock Text="{Binding NowPlayingSubtitle}" Opacity="0.7" TextTrimming="CharacterEllipsis" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0" VerticalAlignment="Center">
-            <Button Classes="transport" Content="⏮" Command="{Binding PreviousCommand}" ToolTip.Tip="Previous" />
+            <Button Classes="transport" Content="⏮" Command="{Binding PreviousCommand}" ToolTip.Tip="{x:Static res:Strings.Player_Tip_Previous}" />
             <Button Classes="transport" Content="{Binding PlayPauseGlyph}" Command="{Binding TogglePauseCommand}"
-                    MinWidth="48" ToolTip.Tip="Play / pause (Space)" />
-            <Button Classes="transport" Content="⏭" Command="{Binding NextCommand}" ToolTip.Tip="Next" />
+                    MinWidth="48" ToolTip.Tip="{x:Static res:Strings.Player_Tip_PlayPause}" />
+            <Button Classes="transport" Content="⏭" Command="{Binding NextCommand}" ToolTip.Tip="{x:Static res:Strings.Player_Tip_Next}" />
           </StackPanel>
           <Grid Grid.Column="3" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
             <TextBlock Grid.Column="0" Text="{Binding PositionText}" VerticalAlignment="Center" Margin="0,0,10,0"
@@ -518,7 +537,7 @@
             <TextBlock Grid.Column="2" Text="{Binding DurationText}" VerticalAlignment="Center" Margin="10,0,0,0"
                        MinWidth="40" />
           </Grid>
-          <TextBlock Grid.Column="4" Text="Vol" Opacity="0.7" VerticalAlignment="Center" Margin="16,0,8,0" />
+          <TextBlock Grid.Column="4" Text="{x:Static res:Strings.Player_Label_Volume}" Opacity="0.7" VerticalAlignment="Center" Margin="16,0,8,0" />
           <Slider Grid.Column="5" Minimum="0" Maximum="100" Value="{Binding Volume}" VerticalAlignment="Center" />
           <!-- Bass and treble: heard at once while dragging. The icon is dimmed while flat. -->
           <Button Grid.Column="6" Background="Transparent" Padding="6" Margin="8,0,0,0" VerticalAlignment="Center"
@@ -527,20 +546,20 @@
             <Button.Flyout>
               <Flyout Placement="TopEdgeAlignedRight">
                 <StackPanel Spacing="4" Width="300">
-                  <TextBlock Text="Sound" FontWeight="SemiBold" />
+                  <TextBlock Text="{x:Static res:Strings.Tone_Title}" FontWeight="SemiBold" />
                   <Grid ColumnDefinitions="56,*,56" RowDefinitions="Auto,Auto">
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Bass" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{x:Static res:Strings.Tone_Label_Bass}" VerticalAlignment="Center" />
                     <Slider Grid.Row="0" Grid.Column="1" Minimum="-12" Maximum="12" TickFrequency="1"
                             IsSnapToTickEnabled="True" Value="{Binding Bass}" />
                     <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding BassLabel}" VerticalAlignment="Center"
                                TextAlignment="Right" />
-                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Treble" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="{x:Static res:Strings.Tone_Label_Treble}" VerticalAlignment="Center" />
                     <Slider Grid.Row="1" Grid.Column="1" Minimum="-12" Maximum="12" TickFrequency="1"
                             IsSnapToTickEnabled="True" Value="{Binding Treble}" />
                     <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding TrebleLabel}" VerticalAlignment="Center"
                                TextAlignment="Right" />
                   </Grid>
-                  <Button Content="Flat" Command="{Binding FlatToneCommand}" IsEnabled="{Binding !IsToneFlat}" />
+                  <Button Content="{x:Static res:Strings.Tone_Button_Flat}" Command="{Binding FlatToneCommand}" IsEnabled="{Binding !IsToneFlat}" />
                 </StackPanel>
               </Flyout>
             </Button.Flyout>
@@ -554,13 +573,30 @@
           <Image Source="avares://TunerFish/Assets/logo/tunerfish-logo-512.png"
                  Width="160" Height="160" HorizontalAlignment="Center"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Text="Connect to Jellyfin" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,6"
+          <TextBlock Text="{x:Static res:Strings.SignIn_Title}" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,6"
                      HorizontalAlignment="Center" />
-          <TextBox PlaceholderText="Server, e.g. 192.168.1.20:8096" Text="{Binding ServerUrl}" />
-          <TextBox PlaceholderText="User name" Text="{Binding UserName}" />
-          <TextBox PlaceholderText="Password" PasswordChar="•" Text="{Binding Password}"
+          <StackPanel Spacing="2">
+            <TextBox PlaceholderText="{x:Static res:Strings.SignIn_Placeholder_Server}" Text="{Binding ServerUrl}" />
+            <!-- Stays while typing (the placeholder doesn't). With no port, 8096 is tried too.
+                 Also says where a found address came from, or "Looking…" while the network is searched. -->
+            <TextBlock Text="{Binding ServerHint}" Opacity="0.65" FontSize="11" Margin="2,0,0,0" TextWrapping="Wrap" />
+            <!-- Several servers found: click one to fill in its address. -->
+            <ItemsControl ItemsSource="{Binding ServerChoices}" IsVisible="{Binding HasServerChoices}" Margin="0,2,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FoundServerVm">
+                  <Button Content="{Binding Name}" Command="{Binding ChooseCommand}" ToolTip.Tip="{Binding Address}"
+                          Padding="8,2" Margin="0,0,4,4" FontSize="11" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <TextBox PlaceholderText="{x:Static res:Strings.SignIn_Placeholder_UserName}" Text="{Binding UserName}" />
+          <TextBox PlaceholderText="{x:Static res:Strings.SignIn_Placeholder_Password}" PasswordChar="•" Text="{Binding Password}"
                    Classes="revealPasswordButton" />
-          <Button Content="Connect" Command="{Binding LoginCommand}" IsDefault="True"
+          <Button Content="{x:Static res:Strings.SignIn_Button_Connect}" Command="{Binding LoginCommand}" IsDefault="True"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
           <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Opacity="0.8" />
         </StackPanel>

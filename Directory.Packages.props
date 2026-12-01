@@ -20,6 +20,9 @@
     <PackageVersion Include="Serilog" Version="4.4.0" />
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
 
+    <!-- Plurals in Strings.resx (ICU MessageFormat, CLDR rules), only for strings with a count. -->
+    <PackageVersion Include="MessageFormat" Version="8.0.0" />
+
     <!-- Local data (the saved queue). Bundles its own native SQLite. -->
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.13" />
 

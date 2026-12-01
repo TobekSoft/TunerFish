@@ -9,5 +9,24 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="MessageFormat" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TunerFish.Tests" />
+  </ItemGroup>
+
+  <!--
+    Every user-facing string (i18n from day one). The build generates the public class
+    TunerFish.Resources.Strings from it: C# uses Strings.Key, AXAML {x:Static res:Strings.Key}.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\Strings.resx">
+      <StronglyTypedLanguage>CSharp</StronglyTypedLanguage>
+      <StronglyTypedNamespace>TunerFish.Resources</StronglyTypedNamespace>
+      <StronglyTypedClassName>Strings</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)Strings.Designer.cs</StronglyTypedFileName>
+      <PublicClass>true</PublicClass>
+    </EmbeddedResource>
   </ItemGroup>
 </Project>

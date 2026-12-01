@@ -27,17 +27,10 @@ public static class SearchScopes
 }
 
 /// <summary>An album whose title matched, or a track on it (<see cref="Track"/>); filed under the album's artist.</summary>
-public sealed record SearchHit(string ArtistId, string AlbumId, string Album, string? Track = null, bool Hidden = false)
-{
-    /// <summary>What the artist's row says matched: the album, or "Track (Album)".</summary>
-    public string Label => Track is null ? Album : $"{Track} ({Album})";
-}
+public sealed record SearchHit(string ArtistId, string AlbumId, string Album, string? Track = null, bool Hidden = false);
 
-/// <summary>The first match ("Breathe (The Dark Side of the Moon)") and how many <see cref="More"/> there are.</summary>
-public sealed record MatchNote(string Text, int More = 0)
-{
-    public override string ToString() => More == 0 ? Text : $"{Text} +{More}";
-}
+/// <summary>The first match (an album, or a <see cref="Track"/> on it) and how many <see cref="More"/> there are; worded by Words.Text.</summary>
+public sealed record MatchNote(string Album, string? Track = null, int More = 0);
 
 /// <summary>
 /// The filter box: artist names, and album and track titles across the whole collection (Jellyfin's
@@ -52,9 +45,26 @@ public static class Search
     /// <summary>How many albums, and how many tracks, one search asks the server for.</summary>
     public const int Limit = 300;
 
-    /// <summary>Whether <paramref name="text"/> contains <paramref name="term"/>, ignoring case and accents.</summary>
-    public static bool Matches(string text, string term) =>
-        SortOrder.PlainLetters(text).Contains(SortOrder.PlainLetters(term.Trim()), StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Whether <paramref name="text"/> contains <paramref name="term"/>, ignoring case and accents. Symbols in names
+    /// count either way: left out ("panic at" finds "Panic! at the Disco", "acdc" finds "AC/DC") or read as the letter
+    /// they stand for ("pink" finds "P!nk", "kesha" finds "Ke$ha"). Digits are never read as letters.
+    /// </summary>
+    public static bool Matches(string text, string term)
+    {
+        var name = SortOrder.PlainLetters(text);
+        var t = SortOrder.PlainLetters(term.Trim());
+        var bare = WithoutSymbols(t);
+        return name.Contains(t, StringComparison.OrdinalIgnoreCase)
+            || (bare.Length > 0 && WithoutSymbols(name).Contains(bare, StringComparison.OrdinalIgnoreCase))
+            || SymbolsAsLetters(name).Contains(t, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string WithoutSymbols(string s) =>
+        string.Concat(s.Where(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c)));
+
+    private static string SymbolsAsLetters(string s) =>
+        string.Concat(s.Select(c => c switch { '!' => 'i', '$' => 's', '@' => 'a', _ => c }));
 
     /// <summary>Whether <paramref name="term"/> needs albums and tracks looked up on the server.</summary>
     public static bool LooksBeyondArtists(string term, IReadOnlySet<SearchScope> scope) =>
@@ -98,7 +108,7 @@ public static class Search
         foreach (var a in list.Artists)
         {
             var shown = list.AlbumsOf(a.Id);
-            if (scope.Contains(SearchScope.Artists) && a.Name.Contains(t, StringComparison.CurrentCultureIgnoreCase))
+            if (scope.Contains(SearchScope.Artists) && Matches(a.Name, t))
             {
                 artists.Add(a);
                 if (shown is not null) albumIds[a.Id] = shown.ToHashSet();
@@ -108,7 +118,7 @@ public static class Search
             if (mine is not { Count: > 0 }) continue;
             artists.Add(a);
             albumIds[a.Id] = mine.Select(h => h.AlbumId).ToHashSet();
-            notes[a.Id] = new MatchNote(mine[0].Label, mine.Count - 1);
+            notes[a.Id] = new MatchNote(mine[0].Album, mine[0].Track, mine.Count - 1);
         }
         return new FilteredArtists<T>(artists, albumIds, notes);
     }

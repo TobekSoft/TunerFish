@@ -16,13 +16,12 @@ namespace TunerFish.Services;
 /// </summary>
 public sealed class JellyfinClient
 {
-    private const string ClientVersion = "0.1.0";
-
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _http;
     private readonly string _deviceId;
     private readonly string _clientName;
+    private readonly string _clientVersion;
     private readonly TimeSpan _probeTimeout;
 
     /// <summary>The server's addresses, most preferred first.</summary>
@@ -36,10 +35,13 @@ public sealed class JellyfinClient
 
     /// <param name="clientName">How this app is listed under the server's devices and sessions.</param>
     /// <param name="probeTimeout">How long to wait for an address to answer before trying the next.</param>
-    public JellyfinClient(string deviceId, HttpClient? http = null, string clientName = "TunerFish", TimeSpan? probeTimeout = null)
+    /// <param name="clientVersion">The app's version, shown beside its name in Jellyfin's dashboard.</param>
+    public JellyfinClient(string deviceId, HttpClient? http = null, string clientName = "TunerFish", TimeSpan? probeTimeout = null,
+                          string clientVersion = "0")
     {
         _deviceId = deviceId;
         _clientName = clientName;
+        _clientVersion = clientVersion;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(4);
     }
@@ -76,6 +78,47 @@ public sealed class JellyfinClient
         }
     }
 
+    /// <summary>Jellyfin's usual port, tried when an address is typed without one.</summary>
+    public const int DefaultPort = 8096;
+
+    /// <summary>"192.168.1.20:8096/" → "http://192.168.1.20:8096". Keeps https (or any scheme) if given.</summary>
+    public static string NormaliseServerUrl(string text)
+    {
+        var url = text.Trim().TrimEnd('/');
+        if (url.Length == 0) return url;
+        return url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url;
+    }
+
+    /// <summary>
+    /// The addresses to try for what the user typed: as typed, and if it's http with no port, also on
+    /// Jellyfin's usual port ("192.168.1.20" → also "http://192.168.1.20:8096"). As typed comes first: a
+    /// server behind a web proxy answers on port 80. https is taken as typed (443). Port of the Android
+    /// app's JellyfinClient.addressesToTry; the tests are mirrored.
+    /// </summary>
+    public static IReadOnlyList<string> AddressesToTry(string text)
+    {
+        var typed = NormaliseServerUrl(text);
+        if (typed.Length == 0) return [];
+        const string http = "http://";
+        if (!typed.StartsWith(http, StringComparison.OrdinalIgnoreCase)) return [typed];
+        var rest = typed[http.Length..];
+        var slash = rest.IndexOf('/');
+        var authority = slash < 0 ? rest : rest[..slash];
+        // A port typed, even :80 (Uri can't tell that from none); for IPv6 ("[::1]"), only after the bracket.
+        var hostEnd = authority.LastIndexOf(']');
+        if (authority.Length == 0 || authority.IndexOf(':', hostEnd + 1) >= 0) return [typed];
+        return [typed, http + authority + ":" + DefaultPort + (slash < 0 ? "" : rest[slash..])];
+    }
+
+    /// <summary>The first of the addresses, in order, where a Jellyfin server answers (all are checked at once), or null.</summary>
+    public async Task<string?> FirstAnsweringAsync(IReadOnlyList<string> addresses, CancellationToken ct = default)
+    {
+        var checks = addresses.Select(a => ServerIdAtAsync(a, ct)).ToList();
+        for (var i = 0; i < checks.Count; i++)
+            if (await checks[i].ConfigureAwait(false) is not null) return addresses[i];
+        return null;
+    }
+
     /// <summary>Whether this server answers at the address (and is the same server, if its id is known).</summary>
     public async Task<bool> IsReachableAsync(string address, CancellationToken ct = default) =>
         await ServerIdAtAsync(address, ct).ConfigureAwait(false) is { } id && (ServerId is null || id == ServerId);
@@ -107,7 +150,7 @@ public sealed class JellyfinClient
         get
         {
             var h = $"MediaBrowser Client=\"{_clientName}\", Device=\"{Environment.MachineName}\", " +
-                    $"DeviceId=\"{_deviceId}\", Version=\"{ClientVersion}\"";
+                    $"DeviceId=\"{_deviceId}\", Version=\"{_clientVersion}\"";
             return Token is null ? h : h + $", Token=\"{Token}\"";
         }
     }

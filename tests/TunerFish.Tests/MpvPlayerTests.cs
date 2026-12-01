@@ -35,6 +35,49 @@ public sealed class MpvPlayerTests : IDisposable
         Wait.UntilAsync(condition, what, timeout,
             state: () => $"playlist-pos={p.PlaylistPosition}, time-pos={p.TimePosition}, duration={p.Duration}, paused={p.IsPaused}, idle={p.IsIdle}");
 
+    private static string ShippedWindowsLib()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only: Linux and macOS use the system libmpv.");
+        var shipped = Path.Combine(AppContext.BaseDirectory, "libmpv-2.dll");
+        Assert.SkipUnless(File.Exists(shipped), "No libmpv-2.dll beside the tests: put it in artifacts\\libmpv");
+        return shipped;
+    }
+
+    private static IntPtr ResolveLibmpv(string windowsFolder) =>
+        MpvNative.Resolve(MpvNative.Lib, typeof(MpvPlayer).Assembly, null, windowsFolder);
+
+    [Fact]
+    public void Windows_ResolvesLibmpvFromTheAppFolder()
+    {
+        ShippedWindowsLib();
+        Assert.NotEqual(IntPtr.Zero, ResolveLibmpv(AppContext.BaseDirectory));
+    }
+
+    // Returning Zero would hand "mpv" to the runtime's own search, PATH and the working directory included.
+    [Fact]
+    public void Windows_LibmpvMissingFromTheAppFolder_IsNeverLeftToTheSystemSearch()
+    {
+        ShippedWindowsLib();
+        var appFolder = _dir.File("app");
+        Directory.CreateDirectory(appFolder);
+
+        Assert.Throws<DllNotFoundException>(() => ResolveLibmpv(appFolder));
+    }
+
+    // A DLL that's there but can't load (wrong architecture, a missing dependency) keeps the loader's reason.
+    [Fact]
+    public void Windows_ABrokenLibmpv_SaysWhy()
+    {
+        ShippedWindowsLib();
+        var appFolder = _dir.File("app");
+        Directory.CreateDirectory(appFolder);
+        File.WriteAllBytes(Path.Combine(appFolder, "libmpv-2.dll"), "not a DLL"u8.ToArray());
+
+        var ex = Assert.Throws<DllNotFoundException>(() => ResolveLibmpv(appFolder));
+        Assert.NotNull(ex.InnerException);
+        Assert.Contains("libmpv-2.dll", ex.Message);
+    }
+
     [Fact]
     public async Task LoadPlaylist_PlaysFromStartIndex_AndReportsDuration()
     {

@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="TunerFish.Views.ReportWindow"
+        xmlns:res="clr-namespace:TunerFish.Resources;assembly=TunerFish.Core"
+        Icon="avares://TunerFish/Assets/icon/tunerfish-256.png"
+        Width="620" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <!-- About → Report a problem / Suggest a feature. Theme colours only. Texts are set in code.
+       The log is anonymised (AppLog.Anonymise) and only ever leaves by the user copying it. -->
+  <StackPanel Margin="20,18,20,16" Spacing="10">
+    <TextBlock x:Name="IntroText" TextWrapping="Wrap" />
+    <StackPanel x:Name="LogPanel" Spacing="6">
+      <TextBlock Text="{x:Static res:Strings.Report_Text_Log}" TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+      <TextBox x:Name="LogBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="240"
+               FontFamily="Consolas, DejaVu Sans Mono, Liberation Mono, monospace" FontSize="11"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" />
+      <Button x:Name="CopyButton" Content="{x:Static res:Strings.Report_Button_Copy}" MinWidth="96"
+              HorizontalContentAlignment="Center" />
+    </StackPanel>
+    <TextBlock x:Name="ErrorText" TextWrapping="Wrap" IsVisible="False" />
+    <Grid ColumnDefinitions="Auto,8,Auto,*,Auto" Margin="0,6,0,0">
+      <Button x:Name="GitHubButton" Grid.Column="0" Content="{x:Static res:Strings.Report_Button_GitHub}"
+              MinWidth="120" HorizontalContentAlignment="Center" />
+      <Button x:Name="EmailButton" Grid.Column="2" Content="{x:Static res:Strings.Report_Button_Email}"
+              MinWidth="120" HorizontalContentAlignment="Center" />
+      <Button x:Name="CloseButton" Grid.Column="4" Content="{x:Static res:Strings.Common_Button_Close}" IsCancel="True"
+              MinWidth="96" HorizontalContentAlignment="Center" />
+    </Grid>
+  </StackPanel>
+</Window>

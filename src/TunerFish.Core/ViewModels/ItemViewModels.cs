@@ -1,3 +1,4 @@
+using TunerFish.Resources;
 using System.Globalization;
 using System.Windows.Input;
 using TunerFish.Models;
@@ -31,9 +32,10 @@ public abstract class MarkedVm : ObservableObject, IMarked
     public bool IsHidden => Marks.Hidden;
     public bool HasMarks => Marks != Marks.None;
 
-    /// <summary>"artist" or "album", for the menu's "Hide artist" / "Unhide album".</summary>
-    protected abstract string Kind { get; }
-    public string HideLabel => IsHidden ? $"Unhide {Kind}" : $"Hide {Kind}";
+    /// <summary>The menu's "Hide artist" / "Unhide album": one string each, so a translation can word them its own way.</summary>
+    protected abstract string HideText { get; }
+    protected abstract string UnhideText { get; }
+    public string HideLabel => IsHidden ? UnhideText : HideText;
 
     public ICommand? ToggleFavouriteCommand { get; set; }
     public ICommand? ToggleLikeCommand { get; set; }
@@ -53,7 +55,8 @@ public sealed class ArtistVm : MarkedVm, IListedArtist
     /// <summary>Its group on the A–Z jump bar: "A" to "Z", or "#" for symbols and digits.</summary>
     public string Group { get; }
 
-    protected override string Kind => "artist";
+    protected override string HideText => Strings.Marks_Item_HideArtist;
+    protected override string UnhideText => Strings.Marks_Item_UnhideArtist;
 
     private string? _note;
     /// <summary>What a search matched, for an artist listed for some of its albums or tracks: "Breathe (The Dark Side of the Moon) +2".</summary>
@@ -71,6 +74,21 @@ public sealed class ArtistVm : MarkedVm, IListedArtist
 }
 
 /// <summary>One entry on the A–Z jump bar. Always shown; greyed out when no listed artist is in it.</summary>
+/// <summary>A server found on the home network, offered on the sign-in screen when there are several.</summary>
+public sealed class FoundServerVm
+{
+    public string Name { get; }
+    public string Address { get; }
+    public ICommand ChooseCommand { get; }
+
+    public FoundServerVm(FoundServer server, Action<FoundServer> choose)
+    {
+        Name = server.Name;
+        Address = server.Address;
+        ChooseCommand = new RelayCommand(() => choose(server));
+    }
+}
+
 public sealed class JumpGroupVm : ObservableObject
 {
     /// <summary>Also the label: "#" or A to Z.</summary>
@@ -107,13 +125,14 @@ public sealed class AlbumVm : MarkedVm, IArtistAlbum
     /// <summary>Whether the tile's second line names the artist (in a view) or just the year.</summary>
     public bool ShowArtist { get => _showArtist; set { if (SetProperty(ref _showArtist, value)) OnPropertyChanged(nameof(Caption)); } }
 
-    public string Caption => !ShowArtist ? YearText : Year is null ? ArtistName : $"{ArtistName} · {YearText}";
+    public string Caption => !ShowArtist ? YearText : Year is null ? ArtistName : Words.Format(Strings.Albums_Caption_ArtistYear, ArtistName, YearText);
 
     private object? _cover;
     /// <summary>The decoded cover (an Avalonia Bitmap at runtime), or null.</summary>
     public object? Cover { get => _cover; set => SetProperty(ref _cover, value); }
 
-    protected override string Kind => "album";
+    protected override string HideText => Strings.Marks_Item_HideAlbum;
+    protected override string UnhideText => Strings.Marks_Item_UnhideAlbum;
 
     public AlbumVm(BaseItem item) : base(item)
     {
@@ -177,12 +196,12 @@ public sealed class TrackVm : ObservableObject
             Year = it.ProductionYear?.ToString(ci) ?? "",
             Genre = it.Genres is { Count: > 0 } ? string.Join("; ", it.Genres) : "",
             Format = src?.Container?.ToUpperInvariant() ?? "",
-            Bitrate = src?.Bitrate is int b && b > 0 ? $"{b / 1000} kbps" : "",
-            SampleRate = audio?.SampleRate is int sr && sr > 0 ? (sr / 1000.0).ToString("0.#", ci) + " kHz" : "",
-            BitDepth = audio?.BitDepth is int bd && bd > 0 ? $"{bd}-bit" : "",
+            Bitrate = src?.Bitrate is int b && b > 0 ? Words.Format(Strings.Tracks_Value_Bitrate, b / 1000) : "",
+            SampleRate = audio?.SampleRate is int sr && sr > 0 ? Words.Format(Strings.Tracks_Value_SampleRate, sr / 1000.0) : "",
+            BitDepth = audio?.BitDepth is int bd && bd > 0 ? Words.Format(Strings.Tracks_Value_BitDepth, bd) : "",
             Path = it.Path ?? "",
             Plays = it.UserData?.PlayCount is int n && n > 0 ? n.ToString(ci) : "",
-            LastPlayed = it.UserData?.LastPlayedDate is DateTime d ? d.ToLocalTime().ToString("yyyy-MM-dd HH:mm", ci) : "",
+            LastPlayed = it.UserData?.LastPlayedDate is DateTime d ? d.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : "",
         };
     }
 
@@ -209,7 +228,7 @@ public sealed class QueueItemVm : ObservableObject
     public string Title => Track.Title;
     public string Artist => Track.Artist;
     public string Length => Track.Length;
-    public string Subtitle => Album is null ? Track.Artist : $"{Track.Artist} — {Album.Title}";
+    public string Subtitle => Album is null ? Track.Artist : Words.Format(Strings.Player_Subtitle, Track.Artist, Album.Title);
 
     private bool _isCurrent;
     public bool IsCurrent
@@ -247,23 +266,24 @@ public sealed record TrackColumnSpec(string Key, string Header, string MenuLabel
 
 public static class TrackColumns
 {
+    // Headers and menu labels from Strings.resx: read when the grid is built, in the user's language.
     public static readonly IReadOnlyList<TrackColumnSpec> All = new[]
     {
-        new TrackColumnSpec("now",        "",            "Now playing marker", nameof(TrackVm.NowGlyph),   32,  true),
-        new TrackColumnSpec("disc",       "Disc",        "Disc",               nameof(TrackVm.Disc),       50,  false),
-        new TrackColumnSpec("track",      "#",           "Track number",       nameof(TrackVm.Track),      44,  true),
-        new TrackColumnSpec("title",      "Title",       "Title",              nameof(TrackVm.Title),      340, true),
-        new TrackColumnSpec("artist",     "Artist",      "Artist",             nameof(TrackVm.Artist),     220, true),
-        new TrackColumnSpec("length",     "Length",      "Length",             nameof(TrackVm.Length),     70,  true),
-        new TrackColumnSpec("year",       "Year",        "Year",               nameof(TrackVm.Year),       60,  false),
-        new TrackColumnSpec("genre",      "Genre",       "Genre",              nameof(TrackVm.Genre),      140, false),
-        new TrackColumnSpec("format",     "Format",      "Format",             nameof(TrackVm.Format),     70,  false),
-        new TrackColumnSpec("bitrate",    "Bitrate",     "Bitrate",            nameof(TrackVm.Bitrate),    90,  false),
-        new TrackColumnSpec("samplerate", "Sample rate", "Sample rate",        nameof(TrackVm.SampleRate), 95,  false),
-        new TrackColumnSpec("bitdepth",   "Bit depth",   "Bit depth",          nameof(TrackVm.BitDepth),   80,  false),
-        new TrackColumnSpec("path",       "File",        "File path",          nameof(TrackVm.Path),       420, false),
-        new TrackColumnSpec("plays",      "Plays",       "Play count",         nameof(TrackVm.Plays),      56,  true),
-        new TrackColumnSpec("lastplayed", "Last played", "Last played",        nameof(TrackVm.LastPlayed), 130, false),
+        new TrackColumnSpec("now", "", Strings.Column_Menu_Now, nameof(TrackVm.NowGlyph),   32,  true),
+        new TrackColumnSpec("disc", Strings.Column_Header_Disc, Strings.Column_Menu_Disc,               nameof(TrackVm.Disc),       50,  false),
+        new TrackColumnSpec("track", Strings.Column_Header_Track, Strings.Column_Menu_Track,       nameof(TrackVm.Track),      44,  true),
+        new TrackColumnSpec("title", Strings.Column_Header_Title, Strings.Column_Menu_Title,              nameof(TrackVm.Title),      340, true),
+        new TrackColumnSpec("artist", Strings.Column_Header_Artist, Strings.Column_Menu_Artist,             nameof(TrackVm.Artist),     220, true),
+        new TrackColumnSpec("length", Strings.Column_Header_Length, Strings.Column_Menu_Length,             nameof(TrackVm.Length),     70,  true),
+        new TrackColumnSpec("year", Strings.Column_Header_Year, Strings.Column_Menu_Year,               nameof(TrackVm.Year),       60,  false),
+        new TrackColumnSpec("genre", Strings.Column_Header_Genre, Strings.Column_Menu_Genre,              nameof(TrackVm.Genre),      140, false),
+        new TrackColumnSpec("format", Strings.Column_Header_Format, Strings.Column_Menu_Format,             nameof(TrackVm.Format),     70,  false),
+        new TrackColumnSpec("bitrate", Strings.Column_Header_Bitrate, Strings.Column_Menu_Bitrate,            nameof(TrackVm.Bitrate),    90,  false),
+        new TrackColumnSpec("samplerate", Strings.Column_Header_SampleRate, Strings.Column_Menu_SampleRate,        nameof(TrackVm.SampleRate), 95,  false),
+        new TrackColumnSpec("bitdepth", Strings.Column_Header_BitDepth, Strings.Column_Menu_BitDepth,          nameof(TrackVm.BitDepth),   80,  false),
+        new TrackColumnSpec("path", Strings.Column_Header_Path, Strings.Column_Menu_Path,          nameof(TrackVm.Path),       420, false),
+        new TrackColumnSpec("plays", Strings.Column_Header_Plays, Strings.Column_Menu_Plays,         nameof(TrackVm.Plays),      56,  true),
+        new TrackColumnSpec("lastplayed", Strings.Column_Header_LastPlayed, Strings.Column_Menu_LastPlayed,        nameof(TrackVm.LastPlayed), 130, false),
     };
 }
 
@@ -294,8 +314,8 @@ public sealed class ServerAddressVm : ObservableObject
 
     public string StatusText => Reachable switch
     {
-        null => "Checking…",
-        false => "Not reachable",
-        true => InUse ? "Reachable · in use" : "Reachable",
+        null => Strings.Options_Address_Checking,
+        false => Strings.Options_Address_Unreachable,
+        true => InUse ? Strings.Options_Address_InUse : Strings.Options_Address_Reachable,
     };
 }

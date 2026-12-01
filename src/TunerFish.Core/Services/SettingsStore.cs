@@ -70,8 +70,10 @@ public sealed class AppSettings
     public int QueueIndex { get; set; }
     public long QueuePositionMs { get; set; }
 
-    /// <summary>The app crashed last time: the next start says where the log is. The Android key.</summary>
+    /// <summary>The app crashed last time: the next start offers to report it (the splash). The Android key.</summary>
     public bool CrashToShare { get; set; }
+    /// <summary>Offer to report a crash at the next start; off is the splash's "Don't ask again" (tier 2).</summary>
+    public bool OfferCrashReports { get; set; } = true;
 
     // Appearance
     public string Theme { get; set; } = nameof(ThemeMode.System);
@@ -99,8 +101,8 @@ public sealed class SettingsStore
 
     public string FilePath { get; }
 
-    /// <summary>Set when the settings file couldn't be read and was set aside.</summary>
-    public string? LoadWarning { get; private set; }
+    /// <summary>Set when the settings file couldn't be read and was set aside: why, and where the copy is.</summary>
+    public SettingsLoadFailure? LoadFailure { get; private set; }
 
     public SettingsStore(string? filePath = null)
     {
@@ -120,7 +122,7 @@ public sealed class SettingsStore
             // Never silently overwrite a file we couldn't read: keep it for inspection.
             var backup = FilePath + $".unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
             try { File.Copy(FilePath, backup, overwrite: true); } catch { /* ignore */ }
-            LoadWarning = $"Settings file couldn't be read ({ex.Message}). A copy was kept at {backup}.";
+            LoadFailure = new SettingsLoadFailure(ex.Message, backup);
             return new AppSettings();
         }
     }
@@ -141,3 +143,6 @@ public sealed class SettingsStore
         File.Move(tmp, FilePath, overwrite: true);
     }
 }
+
+/// <summary>The settings file couldn't be read: the reason, and the copy kept for inspection.</summary>
+public sealed record SettingsLoadFailure(string Reason, string BackupPath);

@@ -43,6 +43,19 @@ public sealed class JellyfinClientTests : IClassFixture<FakeJellyfinServer>
         Assert.StartsWith("MediaBrowser Client=\"Renamed App\", ", spy.LastAuthorization);
     }
 
+    /// <summary>The bug found 2026-11-08: the header always said Version="0.1.0", so Jellyfin's dashboard showed that.</summary>
+    [Fact]
+    public async Task AuthHeader_GivesTheAppsOwnVersion()
+    {
+        var spy = new HeaderSpy();
+        using var http = new HttpClient(spy);
+        var client = new JellyfinClient("test-device", http, clientName: "TunerFish", clientVersion: "1.0.0");
+
+        await client.LoginAsync(_server.Url, FakeJellyfinServer.UserName, FakeJellyfinServer.Password, Ct);
+
+        Assert.Contains("Version=\"1.0.0\"", spy.LastAuthorization);
+    }
+
     private sealed class HeaderSpy() : DelegatingHandler(new HttpClientHandler())
     {
         public string? LastAuthorization { get; private set; }
@@ -225,6 +238,35 @@ public sealed class JellyfinClientTests : IClassFixture<FakeJellyfinServer>
 
         Assert.Equal(FakeJellyfinServer.ArtistCount, artists.Items.Count);
         Assert.Equal(_server.Url, client.ServerUrl);
+    }
+
+    [Fact]
+    public void AddressesToTry_WithoutAPort_AlsoTriesJellyfinsUsualPort()
+    {
+        Assert.Equal(new[] { "http://192.168.1.20", "http://192.168.1.20:8096" }, JellyfinClient.AddressesToTry("192.168.1.20"));
+        Assert.Equal(new[] { "http://jellyfin", "http://jellyfin:8096" }, JellyfinClient.AddressesToTry("http://jellyfin/"));
+        Assert.Equal(new[] { "http://nas/jellyfin", "http://nas:8096/jellyfin" }, JellyfinClient.AddressesToTry("nas/jellyfin"));
+        Assert.Equal(new[] { "http://[fd00::5]", "http://[fd00::5]:8096" }, JellyfinClient.AddressesToTry("[fd00::5]"));
+    }
+
+    [Fact]
+    public void AddressesToTry_APortOrHttpsIsTakenAsTyped()
+    {
+        Assert.Equal(new[] { "http://192.168.1.20:8096" }, JellyfinClient.AddressesToTry("192.168.1.20:8096"));
+        Assert.Equal(new[] { "http://192.168.1.20:80" }, JellyfinClient.AddressesToTry("192.168.1.20:80"));
+        Assert.Equal(new[] { "http://[fd00::5]:8920" }, JellyfinClient.AddressesToTry("[fd00::5]:8920"));
+        Assert.Equal(new[] { "https://music.example.org" }, JellyfinClient.AddressesToTry("https://music.example.org"));
+        Assert.Empty(JellyfinClient.AddressesToTry("  "));
+    }
+
+    [Fact]
+    public async Task FirstAnswering_IsTheFirstInOrderWhereJellyfinAnswers_OrNull()
+    {
+        var client = new JellyfinClient("test-device");
+        var dead = FakeJellyfinServer.DeadUrl();
+
+        Assert.Equal(_server.Url, await client.FirstAnsweringAsync([dead, _server.Url], Ct));
+        Assert.Null(await client.FirstAnsweringAsync([dead], Ct));
     }
 
     [Fact]

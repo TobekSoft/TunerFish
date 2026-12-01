@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -16,8 +17,8 @@ internal static class MpvNative
     private static readonly object Gate = new();
     private static bool _resolverSet;
 
+    // Windows: only the libmpv-2.dll we ship, and only from the app's folder (CA5392; LoadWindowsLib).
     private static readonly string[] Candidates =
-        OperatingSystem.IsWindows() ? new[] { "libmpv-2.dll", "mpv-2.dll", "mpv-1.dll" } :
         OperatingSystem.IsMacOS() ? new[] { "libmpv.2.dylib", "libmpv.dylib", "/opt/homebrew/lib/libmpv.dylib", "/usr/local/lib/libmpv.dylib" } :
         new[] { "libmpv.so.2", "libmpv.so.1", "libmpv.so" };
 
@@ -26,15 +27,19 @@ internal static class MpvNative
         lock (Gate)
         {
             if (_resolverSet) return;
-            NativeLibrary.SetDllImportResolver(typeof(MpvNative).Assembly, Resolve);
+            NativeLibrary.SetDllImportResolver(typeof(MpvNative).Assembly,
+                (name, assembly, searchPath) => Resolve(name, assembly, searchPath, AppContext.BaseDirectory));
             _resolverSet = true;
         }
     }
 
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
+    /// <param name="windowsFolder">Where libmpv-2.dll must be on Windows: the app's folder, AppContext.BaseDirectory
+    /// (the exe's folder; Core's DLL sits beside it, and it still works for a single-file publish). A parameter for tests.</param>
+    internal static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath, string windowsFolder)
     {
         if (name == Lib)
         {
+            if (OperatingSystem.IsWindows()) return LoadWindowsLib(windowsFolder);
             foreach (var candidate in Candidates)
                 if (NativeLibrary.TryLoad(candidate, assembly, searchPath, out var handle))
                     return handle;
@@ -45,6 +50,26 @@ internal static class MpvNative
         }
         return IntPtr.Zero;
     }
+
+    // Windows: by full path, and a miss throws. Returning Zero would hand the name to the runtime's own search
+    // (PATH, the working directory), and so would TryLoad with AssemblyDirectory once the folder misses.
+    private static IntPtr LoadWindowsLib(string folder)
+    {
+        var path = Path.Combine(folder, "libmpv-2.dll");
+        // LoadLibraryExW ourselves: NativeLibrary.Load drops the LOAD_LIBRARY_SEARCH flags for a full path and uses
+        // LOAD_WITH_ALTERED_SEARCH_PATH, whose search for libmpv's own DLLs goes on to the working directory and PATH.
+        // These flags look for them only beside libmpv and in System32.
+        var handle = LoadLibraryExW(path, IntPtr.Zero, LoadLibrarySearchDllLoadDir | LoadLibrarySearchSystem32);
+        if (handle != IntPtr.Zero) return handle;
+        // Keeps the loader's reason (missing, wrong architecture, a missing dependency) for the log.
+        var reason = new Win32Exception(Marshal.GetLastPInvokeError());
+        throw new DllNotFoundException($"{path} could not be loaded: {reason.Message}", reason);
+    }
+
+    private const uint LoadLibrarySearchDllLoadDir = 0x100, LoadLibrarySearchSystem32 = 0x800;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryExW(string fileName, IntPtr file, uint flags);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr mpv_create();

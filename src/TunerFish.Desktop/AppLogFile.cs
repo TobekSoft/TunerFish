@@ -28,4 +28,23 @@ internal static class AppLogFile
     }
 
     public static void Stop() => Log.CloseAndFlush();
+
+    /// <summary>The newest lines of the log (across the daily files), oldest first; empty if there's none.</summary>
+    public static string NewestText(int lines = 1000)
+    {
+        var all = new List<string>();
+        try
+        {
+            // Daily files are named tunerfish-yyyyMMdd.log, so their names sort by date.
+            foreach (var file in System.IO.Directory.GetFiles(Directory, "tunerfish-*.log").Order(StringComparer.Ordinal))
+            {
+                // Shared, as Serilog writes it with shared: true.
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                while (reader.ReadLine() is { } line) all.Add(line);
+            }
+        }
+        catch (Exception) { } // no folder yet, or a file gone: what was read is still worth showing
+        return AppLog.Newest(all, lines);
+    }
 }

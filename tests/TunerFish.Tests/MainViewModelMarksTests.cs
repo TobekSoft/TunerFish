@@ -110,12 +110,14 @@ public sealed class MainViewModelMarksTests : IDisposable
     [Fact]
     public async Task Tracks_ShowTheirPlayCounts()
     {
-        _h.Server.SetPlays("t2", 7, new DateTime(2026, 10, 24, 8, 30, 0, DateTimeKind.Utc));
+        var played = new DateTime(2026, 10, 24, 8, 30, 0, DateTimeKind.Utc);
+        _h.Server.SetPlays("t2", 7, played);
         var vm = await _h.OnRevolverAsync();
 
         Assert.Equal("", vm.Tracks[0].Plays);
         Assert.Equal("7", vm.Tracks[1].Plays);
-        Assert.StartsWith("2026-10-2", vm.Tracks[1].LastPlayed); // local time
+        // Local time, in the user's own date and time format (en-AU: "24/10/2026 6:30 pm").
+        Assert.Equal(played.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture), vm.Tracks[1].LastPlayed);
         Assert.Contains(ViewModels.TrackColumns.All, c => c.Key == "plays");
     }
 }

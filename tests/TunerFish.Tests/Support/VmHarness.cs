@@ -33,11 +33,12 @@ public sealed class VmHarness : IDisposable
     /// <summary>What the view models wrote to the app's log, as "Area: message".</summary>
     public ConcurrentQueue<string> Logged { get; } = new();
 
-    public MainViewModel Create(string appName = "TunerFish")
+    /// <param name="findServers">Stands in for searching the home network; none by default, so tests never broadcast.</param>
+    public MainViewModel Create(string appName = "TunerFish", Func<Task<NetworkSearch?>>? findServers = null)
     {
         var vm = new MainViewModel(new SettingsStore(SettingsPath), Decode, silentAudio: true,
                                    coverCacheDir: CoverDir, appName: appName, databasePath: DbPath,
-                                   log: (area, message) => Logged.Enqueue($"{area}: {message}"));
+                                   log: (area, message) => Logged.Enqueue($"{area}: {message}"), findServers: findServers);
         _made.Add(vm);
         return vm;
     }

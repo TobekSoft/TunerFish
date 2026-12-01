@@ -15,6 +15,8 @@ public sealed class PublicSystemInfo
 {
     public string Id { get; set; } = "";
     public string ServerName { get; set; } = "";
+    /// <summary>"Jellyfin Server": how discovery tells Jellyfin from anything else answering on 8096.</summary>
+    public string ProductName { get; set; } = "";
 }
 
 public sealed class UserDto

@@ -45,4 +45,54 @@ public sealed class AppLogTests
         Assert.Contains("AppLogTests", text); // the stack trace
         Assert.DoesNotContain("secret", text);
     }
+
+    // ---------------------------------------------------------------- anonymised, for Report a problem
+
+    [Fact]
+    public void Anonymise_NumbersTheAddresses_ByFirstAppearance_LinkOrNot()
+    {
+        const string log = """
+            2026-11-08 15:00:43  Server    Using http://192.168.0.20:8096
+            2026-11-08 15:01:02  Server    Couldn't reach https://music.example.com: No route to host (music.example.com:443)
+            2026-11-08 15:01:03  Server    No address answers (http://192.168.0.250:8096)
+            2026-11-08 15:01:04  Server    No server found on this network (192.168.0.57/24)
+            2026-11-08 15:01:05  Server    Using http://192.168.0.20:8096
+            """;
+        Assert.Equal("""
+            2026-11-08 15:00:43  Server    Using http://<address 1>:8096
+            2026-11-08 15:01:02  Server    Couldn't reach https://<address 2>: No route to host (<address 2>:443)
+            2026-11-08 15:01:03  Server    No address answers (http://<address 3>:8096)
+            2026-11-08 15:01:04  Server    No server found on this network (<address 4>/24)
+            2026-11-08 15:01:05  Server    Using http://<address 1>:8096
+            """, AppLog.Anonymise(log, null, null));
+    }
+
+    [Fact]
+    public void Anonymise_NeverMistakesOneAddressForThePartOfAnother()
+    {
+        Assert.Equal("http://<address 1>:8096 then http://<address 2>:8096",
+                     AppLog.Anonymise("http://192.168.0.20:8096 then http://192.168.0.2:8096", null, null));
+        Assert.Equal("http://<address 1>:8096 and http://<address 2>",
+                     AppLog.Anonymise("http://[fd00::5]:8096 and http://nas", null, null));
+    }
+
+    [Fact]
+    public void Anonymise_TheUserNameAndHomeFolder()
+    {
+        Assert.Equal("Signed in as <user> at http://<address 1>:8096 · Couldn't read ~/.config/TunerFish/settings.json",
+                     AppLog.Anonymise("Signed in as sam at http://192.168.0.20:8096 · Couldn't read /home/sam/.config/TunerFish/settings.json",
+                                      "sam", "/home/sam"));
+        Assert.Equal("<user> played Samba classics", AppLog.Anonymise("sam played Samba classics", "sam", null)); // whole names only
+    }
+
+    [Fact]
+    public void Anonymise_LeavesTitlesTimesAndVersionsAlone()
+    {
+        const string text = "2026-11-08 15:00:36  App       Started TunerFish 0.9.11 on Linux Mint 22.3, .NET 10.0.14 · Couldn't play Breathe: 404";
+        Assert.Equal(text, AppLog.Anonymise(text, "me", "/home/me"));
+    }
+
+    [Fact]
+    public void Newest_TheLastLines_OldestFirst() =>
+        Assert.Equal("c\nd", AppLog.Newest(["a", "b", "c", "d"], 2));
 }

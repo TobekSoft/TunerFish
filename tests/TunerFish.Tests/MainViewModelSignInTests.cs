@@ -168,7 +168,7 @@ public sealed class MainViewModelSignInTests : IDisposable
         using var away = FakeJellyfinServer.WithId(FakeJellyfinServer.ServerId);
         var first = await _h.SignedInAsync();
         first.NewServerAddress = away.Url;
-        first.AddServerAddress();
+        await first.AddServerAddressAsync();
         first.SignOutCommand.Execute(null);
         first.Dispose();
 
@@ -184,7 +184,7 @@ public sealed class MainViewModelSignInTests : IDisposable
         var dead = FakeJellyfinServer.DeadUrl();
 
         vm.NewServerAddress = dead.Replace("http://", "") + "/";
-        vm.AddServerAddress();
+        await vm.AddServerAddressAsync();
         Assert.Equal(new[] { _server.Url, dead }, vm.ServerAddresses.Select(a => a.Address));
         Assert.Equal("", vm.NewServerAddress);
 
@@ -201,5 +201,83 @@ public sealed class MainViewModelSignInTests : IDisposable
         vm.RemoveServerAddress(dead);
         vm.RemoveServerAddress(_server.Url); // the last one can't go
         Assert.Equal(_server.Url, vm.ServerAddresses.Single().Address);
+    }
+
+    // ---------------------------------------------------------------- finding the server
+
+    private static Func<Task<NetworkSearch?>> Finds(params FoundServer[] servers) =>
+        () => Task.FromResult<NetworkSearch?>(new NetworkSearch("192.168.0.57/24", servers));
+
+    private static readonly FoundServer Den = new("http://192.168.0.20:8096", "srv1", "den", FoundBy.Broadcast);
+    private static readonly FoundServer Other = new("http://192.168.0.40:8096", "srv2", "other", FoundBy.Broadcast);
+
+    [Fact]
+    public async Task FirstRun_OneServerFound_FillsInItsAddress_AndSaysWhereItCameFrom()
+    {
+        var vm = _h.Create(findServers: Finds(Den));
+        await vm.StartAsync();
+
+        Assert.Equal("http://192.168.0.20:8096", vm.ServerUrl);
+        Assert.Equal("Found on this network: den", vm.ServerHint);
+        Assert.False(vm.HasServerChoices);
+        Assert.Contains("Server: Found on this network by Jellyfin's discovery: den at http://192.168.0.20:8096", _h.Logged);
+    }
+
+    [Fact]
+    public async Task FirstRun_SeveralServersFound_AreOfferedToChoose()
+    {
+        var vm = _h.Create(findServers: Finds(Den, Other));
+        await vm.StartAsync();
+
+        Assert.Equal("", vm.ServerUrl);
+        Assert.Equal("Found on this network:", vm.ServerHint);
+        Assert.Equal(["den", "other"], vm.ServerChoices.Select(c => c.Name));
+
+        vm.ServerChoices[1].ChooseCommand.Execute(null);
+
+        Assert.Equal("http://192.168.0.40:8096", vm.ServerUrl);
+        Assert.Equal("Found on this network: other", vm.ServerHint);
+        Assert.False(vm.HasServerChoices);
+    }
+
+    [Fact]
+    public async Task Typing_WinsOverAServerFoundMeanwhile()
+    {
+        var answer = new TaskCompletionSource<NetworkSearch?>();
+        var vm = _h.Create(findServers: () => answer.Task);
+        var start = vm.StartAsync();
+        Assert.Equal("Looking for a server on this network…", vm.ServerHint);
+
+        vm.ServerUrl = "10.0.0.5";
+        vm.ServerUrl = ""; // typed, then cleared: still the user's
+        answer.SetResult(new NetworkSearch("192.168.0.57/24", [Den]));
+        await start;
+
+        Assert.Equal("", vm.ServerUrl);
+        Assert.Equal(["den"], vm.ServerChoices.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task NothingFound_LeavesTheUsualHint_AndLogsTheNetwork()
+    {
+        var vm = _h.Create(findServers: Finds());
+        await vm.StartAsync();
+
+        Assert.Equal("", vm.ServerUrl);
+        Assert.Equal("Address and port, e.g. 192.168.1.20:8096", vm.ServerHint);
+        Assert.Contains("Server: No server found on this network (192.168.0.57/24)", _h.Logged);
+    }
+
+    [Fact]
+    public async Task TheNetworkIsNotSearched_WithAnAddressSaved()
+    {
+        var searched = 0;
+        await _h.SignedInAsync();
+        _h.Create(findServers: () => { searched++; return Task.FromResult<NetworkSearch?>(null); }).SignOutCommand.Execute(null);
+        var vm = _h.Create(findServers: () => { searched++; return Task.FromResult<NetworkSearch?>(null); });
+        await vm.StartAsync(); // signed out, but the address is still there
+
+        Assert.Equal(0, searched);
+        Assert.Equal(_server.Url, vm.ServerUrl);
     }
 }

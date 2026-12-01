@@ -30,5 +30,5 @@ public static class LibMpv
     /// <summary>Skips the current test, with the reason, if libmpv can't be loaded.</summary>
     public static void SkipIfUnavailable() =>
         Assert.SkipWhen(Problem.Value is not null,
-            $"libmpv could not be loaded, so playback isn't tested ({Problem.Value}). On Mint/Ubuntu: sudo apt install libmpv2");
+            $"libmpv could not be loaded, so playback isn't tested ({Problem.Value}). On Mint/Ubuntu: sudo apt install libmpv2. On Windows: put libmpv-2.dll in artifacts\\libmpv");
 }

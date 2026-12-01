@@ -212,7 +212,7 @@ public sealed class FakeJellyfinServer : IDisposable
                 : (401, "", null);
         }
         if (path == "/Sessions/Logout") return (204, "", null);
-        if (path == "/System/Info/Public") return Json(new { Id = _serverId, ServerName = "Fake" });
+        if (path == "/System/Info/Public") return Json(new { Id = _serverId, ServerName = "Fake", ProductName = "Jellyfin Server" });
 
         if (path.StartsWith("/Audio/") && path.EndsWith("/stream"))
         {

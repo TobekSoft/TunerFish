@@ -14,7 +14,7 @@ public sealed class MainViewModelPersistenceTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
-    public void ACrash_IsLogged_AndTheNextStartSaysSoOnce()
+    public void ACrash_IsLogged_AndTheNextStartOffersToReportIt_Once()
     {
         _h.Create().NoteCrash(new InvalidOperationException("boom at ?api_key=secret"));
 
@@ -22,9 +22,23 @@ public sealed class MainViewModelPersistenceTests : IDisposable
         Assert.Contains("\"CrashToShare\": true", _h.SettingsText);
 
         var next = _h.Create();
-        Assert.Contains("closed unexpectedly last time", next.Status);
+        Assert.True(next.CrashedLastTime);
+        Assert.True(next.OfferCrashReports);
+        Assert.Contains(_h.Logged, l => l == "App: TunerFish closed unexpectedly last time.");
         Assert.Contains("\"CrashToShare\": false", _h.SettingsText);
-        Assert.DoesNotContain("unexpectedly", _h.Create().Status);
+        Assert.False(_h.Create().CrashedLastTime);
+    }
+
+    [Fact]
+    public void DontAskAgain_IsASetting_TurnedBackOnInOptions()
+    {
+        _h.Create().OfferCrashReports = false; // the splash's Don't ask again
+        Assert.Contains("\"OfferCrashReports\": false", _h.SettingsText);
+
+        var next = _h.Create();
+        Assert.False(next.OfferCrashReports);
+        next.OfferCrashReports = true; // Options → Offer to report crashes
+        Assert.True(_h.Create().OfferCrashReports);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using TunerFish.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -29,11 +30,16 @@ public partial class MainWindow : Window
     private Point _dragStart, _dragLast;
     private bool _dragging;
 
-    public MainWindow()
+    // The XAML previewer needs a parameterless constructor.
+    public MainWindow() : this(new SettingsStore()) { }
+
+    /// <param name="store">The app's one settings store (App loads it first, for the splash).</param>
+    public MainWindow(SettingsStore store)
     {
         InitializeComponent();
 
-        _vm = new MainViewModel(new SettingsStore(), DecodeImage, appName: AppInfo.Name, log: AppLogFile.Write);
+        _vm = new MainViewModel(store, DecodeImage, appName: AppInfo.Name, log: AppLogFile.Write,
+                                findServers: new Discovery().FindHereAsync, appVersion: AppInfo.Version);
         Program.OnCrash = _vm.NoteCrash;
         DataContext = _vm;
 
@@ -44,6 +50,7 @@ public partial class MainWindow : Window
         BuildTrackColumns();
 
         _vm.ArtistJumpRequested += ScrollArtistToTop;
+        ClearSearchButton.Click += (_, _) => { _vm.ArtistFilter = ""; SearchBox.Focus(); };
 
         AlbumList.Tapped += OnAlbumTapped;
         AlbumList.DoubleTapped += OnAlbumDoubleTapped;
@@ -67,8 +74,8 @@ public partial class MainWindow : Window
         if (FlyoutBase.GetAttachedFlyout(MenuButton) is { } options)
             options.Opened += async (_, _) => await _vm.CheckServerAddressesAsync();
         ColumnsMenuItem.Click += (_, _) => _columnsFlyout?.ShowAt(MenuButton);
-        AboutMenuItem.Header = $"About {AppInfo.Name}…";
-        AboutMenuItem.Click += async (_, _) => await new AboutWindow(_vm.PlayerVersion).ShowDialog(this);
+        AboutMenuItem.Header = Words.Format(Strings.Menu_Item_About, AppInfo.Name);
+        AboutMenuItem.Click += async (_, _) => await new AboutWindow(_vm.PlayerVersion, _vm.UserName).ShowDialog(this);
         LogFolderMenuItem.Click += async (_, _) =>
         {
             Directory.CreateDirectory(AppLogFile.Directory);
@@ -81,15 +88,23 @@ public partial class MainWindow : Window
         _timer.Tick += (_, _) => _vm.Tick();
         _timer.Start();
 
-        Opened += async (_, _) => await _vm.StartAsync();
         Closing += (_, _) => SaveWindowLayout();
         Closed += (_, _) => { _timer.Stop(); _dragScrollTimer.Stop(); _vm.Dispose(); };
     }
 
-    private void ApplyTheme()
+    /// <summary>The view model, for the splash (crash offer, Report a problem's details).</summary>
+    public MainViewModel ViewModel => _vm;
+
+    /// <summary>Signs in with the saved session (or shows sign-in) and loads the library; App runs it behind the splash.</summary>
+    public Task StartAsync() => _vm.StartAsync();
+
+    private void ApplyTheme() => ApplyTheme(_vm.Theme);
+
+    /// <summary>Also used by App before any window shows, so the splash is in the chosen theme.</summary>
+    public static void ApplyTheme(ThemeMode theme)
     {
         if (Application.Current is not { } app) return;
-        app.RequestedThemeVariant = _vm.Theme switch
+        app.RequestedThemeVariant = theme switch
         {
             ThemeMode.Light => ThemeVariant.Light,
             ThemeMode.Dark => ThemeVariant.Dark,
@@ -111,7 +126,7 @@ public partial class MainWindow : Window
         foreach (var c in _vm.Settings.Columns) saved[c.Key] = c; // last one wins if duplicated
 
         var menu = new StackPanel { Spacing = 2, Margin = new Thickness(4) };
-        menu.Children.Add(new TextBlock { Text = "Show columns", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        menu.Children.Add(new TextBlock { Text = Strings.Columns_Title, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
 
         foreach (var spec in TrackColumns.All)
         {
@@ -136,7 +151,7 @@ public partial class MainWindow : Window
             _columns.Add((spec, column, toggle));
         }
 
-        var reset = new Button { Content = "Reset to defaults", Margin = new Thickness(0, 8, 0, 0) };
+        var reset = new Button { Content = Strings.Columns_Button_Reset, Margin = new Thickness(0, 8, 0, 0) };
         reset.Click += (_, _) => ResetColumns();
         menu.Children.Add(reset);
 
@@ -206,9 +221,9 @@ public partial class MainWindow : Window
 
         if (ItemUnder<TrackVm>(e.Source, x => x is DataGridRow) is not { } track) return;
         TrackGrid.SelectedItem = track;
-        var play = new MenuItem { Header = "Play from here" };
+        var play = new MenuItem { Header = Strings.Tracks_Item_PlayFromHere };
         play.Click += (_, _) => _ = _vm.PlayFromTrackAsync(track);
-        var queue = new MenuItem { Header = "Add to queue" };
+        var queue = new MenuItem { Header = Strings.Common_Item_AddToQueue };
         queue.Click += (_, _) => _vm.AddTrackToQueue(track);
         new ContextMenu { ItemsSource = new[] { play, queue } }.Open(TrackGrid);
         e.Handled = true;

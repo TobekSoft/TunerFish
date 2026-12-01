@@ -7,15 +7,18 @@ public sealed class AppPathsTests
     private static Func<string, string?> Env(params (string Name, string Value)[] vars) =>
         name => vars.FirstOrDefault(v => v.Name == name).Value;
 
+    /// <summary>Path.Join uses the separator of the OS running the tests, not the one being pretended.</summary>
+    private static string Unix(string path) => path.Replace('\\', '/');
+
     [Fact]
     public void Linux_KeepsEverythingWhereItAlwaysWas_AndLogsGoInState()
     {
         var p = AppPaths.For(AppPaths.Os.Linux, Env(), "/home/me");
 
-        Assert.Equal("/home/me/.config/TunerFish/settings.json", p.SettingsFile);
-        Assert.Equal("/home/me/.local/share/TunerFish/tunerfish.db", p.DatabaseFile);
-        Assert.Equal("/home/me/.cache/TunerFish/covers", p.CoverDir);
-        Assert.Equal("/home/me/.local/state/TunerFish/logs", p.LogDir);
+        Assert.Equal("/home/me/.config/TunerFish/settings.json", Unix(p.SettingsFile));
+        Assert.Equal("/home/me/.local/share/TunerFish/tunerfish.db", Unix(p.DatabaseFile));
+        Assert.Equal("/home/me/.cache/TunerFish/covers", Unix(p.CoverDir));
+        Assert.Equal("/home/me/.local/state/TunerFish/logs", Unix(p.LogDir));
     }
 
     [Fact]
@@ -24,10 +27,10 @@ public sealed class AppPathsTests
         var p = AppPaths.For(AppPaths.Os.Linux, Env(("XDG_CONFIG_HOME", "/cfg"), ("XDG_DATA_HOME", "/data"),
                                                     ("XDG_CACHE_HOME", "/cache"), ("XDG_STATE_HOME", "relative/state")), "/home/me");
 
-        Assert.Equal("/cfg/TunerFish/settings.json", p.SettingsFile);
-        Assert.Equal("/data/TunerFish/tunerfish.db", p.DatabaseFile);
-        Assert.Equal("/cache/TunerFish/covers", p.CoverDir);
-        Assert.Equal("/home/me/.local/state/TunerFish/logs", p.LogDir);
+        Assert.Equal("/cfg/TunerFish/settings.json", Unix(p.SettingsFile));
+        Assert.Equal("/data/TunerFish/tunerfish.db", Unix(p.DatabaseFile));
+        Assert.Equal("/cache/TunerFish/covers", Unix(p.CoverDir));
+        Assert.Equal("/home/me/.local/state/TunerFish/logs", Unix(p.LogDir));
     }
 
     [Fact]
@@ -47,9 +50,9 @@ public sealed class AppPathsTests
     {
         var p = AppPaths.For(AppPaths.Os.MacOS, Env(("XDG_CONFIG_HOME", "/cfg")), "/Users/me");
 
-        Assert.Equal("/Users/me/Library/Application Support/TunerFish/settings.json", p.SettingsFile);
-        Assert.Equal("/Users/me/Library/Application Support/TunerFish/tunerfish.db", p.DatabaseFile);
-        Assert.Equal("/Users/me/Library/Caches/TunerFish/covers", p.CoverDir);
-        Assert.Equal("/Users/me/Library/Logs/TunerFish", p.LogDir);
+        Assert.Equal("/Users/me/Library/Application Support/TunerFish/settings.json", Unix(p.SettingsFile));
+        Assert.Equal("/Users/me/Library/Application Support/TunerFish/tunerfish.db", Unix(p.DatabaseFile));
+        Assert.Equal("/Users/me/Library/Caches/TunerFish/covers", Unix(p.CoverDir));
+        Assert.Equal("/Users/me/Library/Logs/TunerFish", Unix(p.LogDir));
     }
 }

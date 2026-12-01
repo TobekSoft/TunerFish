@@ -7,7 +7,8 @@
 # libmpv comes from the distribution (Depends: libmpv2), so it's never bundled. dpkg's triggers
 # refresh the icon cache and the menu, so there are no install scripts.
 #   ./package-deb.sh           tunerfish_<Version>_amd64.deb, <Version> from TunerFish.Desktop.csproj
-#   ./package-deb.sh beta.4    tunerfish_<Version>~beta.4_amd64.deb (sorts before <Version> itself)
+#   ./package-deb.sh beta.4    tunerfish_<Version>-beta.4_amd64.deb, package version <Version>~beta.4
+#                              (the ~ sorts before <Version> itself; GitHub would turn it into a dot in a file name)
 # Install with: sudo apt install ./artifacts/tunerfish_..._amd64.deb   Remove with: sudo apt remove tunerfish
 # A per-user install.sh copy would hide this one in the menu (same launcher name): run uninstall.sh first.
 set -euo pipefail
@@ -22,9 +23,10 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CSPROJ="$SRC/src/TunerFish.Desktop/TunerFish.Desktop.csproj"
 VERSION="$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' "$CSPROJ" | head -1)"
 [[ -n "$VERSION" ]] || { echo "No <Version> in $CSPROJ" >&2; exit 1; }
-[[ -n "${1:-}" ]] && VERSION="$VERSION~$1"
+FILE_VERSION="$VERSION"
+[[ -n "${1:-}" ]] && { VERSION="$VERSION~$1"; FILE_VERSION="$FILE_VERSION-$1"; }
 OUT_DIR="$SRC/artifacts"
-DEB="$OUT_DIR/${APP_ID}_${VERSION}_${ARCH}.deb"
+DEB="$OUT_DIR/${APP_ID}_${FILE_VERSION}_${ARCH}.deb"
 
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/$APP_ID-deb.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
@@ -51,6 +53,9 @@ sed "s|^Exec=.*|Exec=$APP_ID|" "$SRC/$APP_ID.desktop" > "$ROOT/usr/share/applica
 chmod 644 "$ROOT/usr/share/applications/$APP_ID.desktop"
 
 install -Dm644 "$SRC/LICENSE" "$ROOT/usr/share/doc/$APP_ID/copyright"
+# The licences of everything bundled (the .NET runtime and the NuGet packages).
+install -Dm644 "$SRC/THIRD-PARTY-NOTICES.md" "$ROOT/usr/share/doc/$APP_ID/THIRD-PARTY-NOTICES.md"
+install -Dm644 -t "$ROOT/usr/share/doc/$APP_ID/licenses" "$SRC"/licenses/*
 
 # Debian's modes whatever the umask: 755 for folders and programs, 644 for the rest.
 find "$ROOT" -type d -exec chmod 755 {} +
